@@ -29,10 +29,20 @@
 
 use std::sync::{OnceLock, RwLock};
 
+use alacritty_terminal::term::color::{self, Colors};
 use alacritty_terminal::vte::ansi::{Color, NamedColor};
 use serde::{Deserialize, Serialize};
 
 use crate::snapshot::RunFlags;
+
+/// Palette slots past the 256 indexed colors, as [`TerminalTheme::slot`]
+/// numbers them.
+const FOREGROUND: usize = NamedColor::Foreground as usize;
+const BACKGROUND: usize = NamedColor::Background as usize;
+const CURSOR: usize = NamedColor::Cursor as usize;
+const DIM_BLACK: usize = NamedColor::DimBlack as usize;
+const DIM_WHITE: usize = NamedColor::DimWhite as usize;
+const DIM_FOREGROUND: usize = NamedColor::DimForeground as usize;
 
 /// A 24-bit color.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -732,66 +742,141 @@ impl TerminalTheme {
     /// [`TerminalTheme::ansi`], `16..=231` onto the 6x6x6 color cube and
     /// `232..=255` onto the 24 step grayscale ramp.
     pub fn resolve(&self, color: Color, is_foreground: bool, flags: RunFlags) -> Rgb {
+        self.resolve_over(color, is_foreground, flags, None)
+    }
+
+    /// [`TerminalTheme::resolve`], with the palette slots a program running in
+    /// the terminal redefined for itself — `OSC 4` for the indexed colors,
+    /// `OSC 10`–`12` for the foreground, background and cursor — taking the
+    /// place of this scheme's.
+    ///
+    /// Bold and dim apply on top of whatever a slot ends up holding: bold red
+    /// is still promoted to the bright red slot, redefined or not, and dim red
+    /// is darkened from the red that was set.
+    pub fn resolve_over(
+        &self,
+        color: Color,
+        is_foreground: bool,
+        flags: RunFlags,
+        overrides: Option<&Colors>,
+    ) -> Rgb {
         match color {
             Color::Spec(rgb) => Rgb::new(rgb.r, rgb.g, rgb.b),
-            Color::Indexed(index) => self.resolve_indexed(index, is_foreground, flags),
-            Color::Named(named) => self.resolve_named(named, is_foreground, flags),
+            Color::Indexed(index) => self.resolve_indexed(index, is_foreground, flags, overrides),
+            Color::Named(named) => self.resolve_named(named, is_foreground, flags, overrides),
         }
     }
 
-    fn resolve_indexed(&self, index: u8, is_foreground: bool, flags: RunFlags) -> Rgb {
+    /// The color palette slot `index` holds, numbered the way
+    /// `alacritty_terminal` numbers them: `0..=255` are the indexed colors,
+    /// and the [`NamedColor`]s follow from [`NamedColor::Foreground`] (`256`)
+    /// on, background and cursor next.
+    ///
+    /// A slot `overrides` holds wins over this scheme's. No bold or dim is
+    /// applied: this is the color a program asking with `OSC 4;n;?` or
+    /// `OSC 10`–`12` is told about. An index past the last named color reads
+    /// as the foreground.
+    pub fn slot(&self, index: usize, overrides: Option<&Colors>) -> Rgb {
+        overrides
+            .filter(|_| index < color::COUNT)
+            .and_then(|colors| colors[index])
+            .map_or_else(|| self.scheme_slot(index), |c| Rgb::new(c.r, c.g, c.b))
+    }
+
+    /// This scheme with the slots `overrides` holds laid over it: the
+    /// foreground, background, cursor and 16 ANSI colors a screen drawn under
+    /// those overrides shows. The selection color is the scheme's own; no
+    /// sequence sets it.
+    pub fn overlaid(&self, overrides: &Colors) -> Self {
+        let slot = |index: usize| self.slot(index, Some(overrides));
+        Self {
+            foreground: slot(FOREGROUND),
+            background: slot(BACKGROUND),
+            cursor: slot(CURSOR),
+            selection: self.selection,
+            ansi: std::array::from_fn(slot),
+        }
+    }
+
+    /// [`TerminalTheme::slot`] of the scheme alone.
+    fn scheme_slot(&self, index: usize) -> Rgb {
         match index {
-            // Normal ANSI colors; bold text is promoted to the bright variant.
-            0..=7 => {
-                let base = index as usize;
-                if is_foreground && flags.contains(RunFlags::BOLD) {
-                    self.ansi[base + 8]
-                } else if is_foreground && flags.contains(RunFlags::DIM) {
-                    self.ansi[base].dimmed()
-                } else {
-                    self.ansi[base]
-                }
-            }
-            // Bright ANSI colors.
-            8..=15 => self.ansi[index as usize],
+            // The 16 ANSI colors, normal then bright.
+            0..=15 => self.ansi[index],
             // 6x6x6 color cube.
             16..=231 => {
-                let index = index - 16;
+                let index = (index - 16) as u8;
                 let level = |value: u8| if value == 0 { 0 } else { value * 40 + 55 };
                 Rgb::new(level(index / 36), level((index / 6) % 6), level(index % 6))
             }
             // Grayscale ramp.
             232..=255 => {
-                let level = (index - 232) * 10 + 8;
+                let level = (index - 232) as u8 * 10 + 8;
                 Rgb::new(level, level, level)
             }
+            BACKGROUND => self.background,
+            CURSOR => self.cursor,
+            DIM_BLACK..=DIM_WHITE => self.ansi[index - DIM_BLACK].dimmed(),
+            DIM_FOREGROUND => self.foreground.dimmed(),
+            // The foreground and the bright foreground, which no scheme gives
+            // a color of its own.
+            _ => self.foreground,
         }
     }
 
-    fn resolve_named(&self, named: NamedColor, is_foreground: bool, flags: RunFlags) -> Rgb {
+    fn resolve_indexed(
+        &self,
+        index: u8,
+        is_foreground: bool,
+        flags: RunFlags,
+        overrides: Option<&Colors>,
+    ) -> Rgb {
+        let index = usize::from(index);
+        // Normal ANSI colors; bold text is promoted to the bright variant.
+        if index < 8 && is_foreground {
+            if flags.contains(RunFlags::BOLD) {
+                return self.slot(index + 8, overrides);
+            }
+            if flags.contains(RunFlags::DIM) {
+                return self.slot(index, overrides).dimmed();
+            }
+        }
+        self.slot(index, overrides)
+    }
+
+    fn resolve_named(
+        &self,
+        named: NamedColor,
+        is_foreground: bool,
+        flags: RunFlags,
+        overrides: Option<&Colors>,
+    ) -> Rgb {
+        let slot = |index: usize| self.slot(index, overrides);
         match named {
             NamedColor::Foreground => {
                 if is_foreground && flags.contains(RunFlags::DIM) && !flags.contains(RunFlags::BOLD)
                 {
-                    self.foreground.dimmed()
+                    slot(FOREGROUND).dimmed()
                 } else {
-                    self.foreground
+                    slot(FOREGROUND)
                 }
             }
-            NamedColor::Background => self.background,
-            NamedColor::Cursor => self.cursor,
-            NamedColor::BrightForeground => self.foreground,
-            NamedColor::DimForeground => self.foreground.dimmed(),
-            NamedColor::DimBlack => self.ansi[0].dimmed(),
-            NamedColor::DimRed => self.ansi[1].dimmed(),
-            NamedColor::DimGreen => self.ansi[2].dimmed(),
-            NamedColor::DimYellow => self.ansi[3].dimmed(),
-            NamedColor::DimBlue => self.ansi[4].dimmed(),
-            NamedColor::DimMagenta => self.ansi[5].dimmed(),
-            NamedColor::DimCyan => self.ansi[6].dimmed(),
-            NamedColor::DimWhite => self.ansi[7].dimmed(),
+            NamedColor::Background => slot(BACKGROUND),
+            NamedColor::Cursor => slot(CURSOR),
+            NamedColor::BrightForeground => slot(FOREGROUND),
+            NamedColor::DimForeground => slot(FOREGROUND).dimmed(),
+            // Darkened from the normal color, so that a program redefining red
+            // gets a dim red that matches.
+            NamedColor::DimBlack
+            | NamedColor::DimRed
+            | NamedColor::DimGreen
+            | NamedColor::DimYellow
+            | NamedColor::DimBlue
+            | NamedColor::DimMagenta
+            | NamedColor::DimCyan
+            | NamedColor::DimWhite => slot(named as usize - DIM_BLACK).dimmed(),
             // Everything left over is one of the 16 ANSI colors.
-            other => self.resolve_indexed(other as u8, is_foreground, flags),
+            other => self.resolve_indexed(other as u8, is_foreground, flags, overrides),
         }
     }
 }
@@ -1286,5 +1371,70 @@ mod tests {
             theme.resolve(Color::Named(NamedColor::Cursor), true, flags),
             theme.cursor
         );
+    }
+
+    #[test]
+    fn slots_follow_alacritty_numbering() {
+        let theme = TerminalTheme::dracula();
+        assert_eq!(theme.slot(3, None), theme.ansi[3]);
+        assert_eq!(theme.slot(15, None), theme.ansi[15]);
+        assert_eq!(theme.slot(16, None), Rgb::new(0, 0, 0));
+        assert_eq!(theme.slot(231, None), Rgb::new(0xff, 0xff, 0xff));
+        assert_eq!(theme.slot(232, None), Rgb::new(8, 8, 8));
+        assert_eq!(theme.slot(FOREGROUND, None), theme.foreground);
+        assert_eq!(theme.slot(BACKGROUND, None), theme.background);
+        assert_eq!(theme.slot(CURSOR, None), theme.cursor);
+        assert_eq!(theme.slot(DIM_BLACK + 1, None), theme.ansi[1].dimmed());
+        assert_eq!(theme.slot(DIM_FOREGROUND, None), theme.foreground.dimmed());
+        // Nothing to look up past the table: the foreground, not a panic.
+        assert_eq!(
+            theme.slot(color::COUNT, Some(&Colors::default())),
+            theme.foreground
+        );
+    }
+
+    #[test]
+    fn overrides_take_the_place_of_the_scheme() {
+        let theme = TerminalTheme::dark();
+        let mut overrides = Colors::default();
+        overrides[1] = Some(VteRgb { r: 1, g: 2, b: 3 });
+        overrides[NamedColor::Background] = Some(VteRgb { r: 4, g: 5, b: 6 });
+
+        let red = Color::Named(NamedColor::Red);
+        let flags = RunFlags::empty();
+        assert_eq!(
+            theme.resolve_over(red, true, flags, Some(&overrides)),
+            Rgb::new(1, 2, 3)
+        );
+        assert_eq!(
+            theme.resolve_over(
+                Color::Named(NamedColor::DimRed),
+                true,
+                flags,
+                Some(&overrides)
+            ),
+            Rgb::new(1, 2, 3).dimmed()
+        );
+        assert_eq!(
+            theme.resolve_over(
+                Color::Named(NamedColor::Background),
+                false,
+                flags,
+                Some(&overrides)
+            ),
+            Rgb::new(4, 5, 6)
+        );
+        // Bold moves to the bright slot, which nothing redefined.
+        assert_eq!(
+            theme.resolve_over(red, true, RunFlags::BOLD, Some(&overrides)),
+            theme.ansi[9]
+        );
+
+        let overlaid = theme.overlaid(&overrides);
+        assert_eq!(overlaid.ansi[1], Rgb::new(1, 2, 3));
+        assert_eq!(overlaid.ansi[2], theme.ansi[2]);
+        assert_eq!(overlaid.background, Rgb::new(4, 5, 6));
+        assert_eq!(overlaid.foreground, theme.foreground);
+        assert_eq!(overlaid.selection, theme.selection);
     }
 }
