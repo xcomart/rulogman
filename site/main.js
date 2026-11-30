@@ -4,7 +4,62 @@
 (function () {
   "use strict";
 
-  // The latest release tag on the download button.
+  // Release assets the page links to directly: an element with
+  // data-asset="x86_64-unknown-linux-gnu.AppImage" gets the download URL of
+  // the latest release's file that ends with that suffix.
+  var latest = null;
+  function linkAssets(release) {
+    latest = release;
+    document.querySelectorAll("[data-asset]").forEach(function (el) {
+      var suffix = "-" + el.getAttribute("data-asset");
+      (release.assets || []).some(function (asset) {
+        if (asset.name.slice(-suffix.length) !== suffix) return false;
+        el.href = asset.browser_download_url;
+        return true;
+      });
+    });
+  }
+
+  // The visitor's platform and, where the browser says, CPU.
+  var platform = ((navigator.userAgentData && navigator.userAgentData.platform) ||
+    navigator.platform || navigator.userAgent || "").toLowerCase();
+  var os = /mac|iphone|ipad/.test(platform) ? "macos"
+    : /win/.test(platform) ? "windows"
+    : /linux|x11/.test(platform) ? "linux" : null;
+  var arm = /aarch64|arm64|armv8/.test((navigator.platform + " " + navigator.userAgent).toLowerCase());
+
+  // The hero button follows the platform: the winget or Homebrew command
+  // where the install panel shows one, otherwise the file itself, for the
+  // visitor's CPU: the Windows installer or the Linux AppImage.
+  var hero = document.querySelector("[data-download]");
+  var label = hero && hero.querySelector("[data-label]");
+  var files = {
+    windows: ["pc-windows-msvc-setup.exe", "Download installer"],
+    linux: ["unknown-linux-gnu.AppImage", "Download AppImage"]
+  };
+  function heroFile() {
+    var file = files[os];
+    hero.setAttribute("data-asset", (arm ? "aarch64-" : "x86_64-") + file[0]);
+    label.textContent = file[1];
+    if (latest) linkAssets(latest);
+  }
+  if (hero && label && os) {
+    var panel = document.getElementById("panel-" + os);
+    if (panel && panel.querySelector(".term") && os !== "linux") {
+      hero.href = "#install";
+      label.textContent = os === "windows" ? "Install with winget" : "Install with Homebrew";
+    } else if (files[os]) {
+      heroFile();
+      // Chromium reports the CPU only on request; others keep the guess.
+      if (navigator.userAgentData && navigator.userAgentData.getHighEntropyValues) {
+        navigator.userAgentData.getHighEntropyValues(["architecture"]).then(function (v) {
+          if (v.architecture) { arm = v.architecture === "arm"; heroFile(); }
+        }).catch(function () {});
+      }
+    }
+  }
+
+  // The latest release: its tag on the download button, its files on the links.
   var repo = document.documentElement.getAttribute("data-repo");
   if (repo && window.fetch) {
     fetch("https://api.github.com/repos/" + repo + "/releases/latest")
@@ -15,6 +70,7 @@
           el.textContent = release.tag_name;
           el.hidden = false;
         });
+        linkAssets(release);
       })
       .catch(function () {});
   }
@@ -39,11 +95,6 @@
       next.focus();
     });
   });
-  var platform = ((navigator.userAgentData && navigator.userAgentData.platform) ||
-    navigator.platform || navigator.userAgent || "").toLowerCase();
-  var os = /mac|iphone|ipad/.test(platform) ? "macos"
-    : /win/.test(platform) ? "windows"
-    : /linux|x11/.test(platform) ? "linux" : null;
   var mine = os && document.getElementById("tab-" + os);
   if (mine) select(mine);
 

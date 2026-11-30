@@ -491,8 +491,6 @@ The honest headlines, one line each:
   that drags, trading places with another pane — and only a dashboard's layout
   survives a restart,
   saved on demand; an ordinary tab's split and the files panel's width do not.
-- **Runtime palette changes are ignored**: a program that redefines colors with
-  `OSC 4` or `OSC 10`–`11` renders with the static scheme.
 
 The full list, with the reasoning behind each one, is in the guide:
 [Known limitations](docs/user-guide.md#known-limitations).

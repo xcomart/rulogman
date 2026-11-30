@@ -2028,6 +2028,17 @@ programs — vim, tmux, htop, less — behave the way they do in any other termi
 The terminal answers Device Status Report and Device Attributes queries, which
 is what keeps those programs from hanging on start-up.
 
+A program can also recolor the terminal for itself. `OSC 4` redefines any of
+the 256 indexed colors, and `OSC 10`, `OSC 11` and `OSC 12` the foreground, the
+background and the cursor — the whole pane follows a changed background, not
+only the cells drawn after it. `OSC 104` and `OSC 110`–`112` give the scheme's
+colors back. A program that asks what a color is (`OSC 4;n;?`, `OSC 10;?`,
+`OSC 11;?`, `OSC 12;?`) gets an answer, which is how Neovim and vim tell a light
+scheme from a dark one on their own. These colors belong to the session, not to
+the settings: picking another scheme changes only the colors the program left
+alone, a reconnect brings the whole scheme back, and nothing about them is
+saved.
+
 ### Selecting, copying and pasting
 
 Drag across the grid to select. The selection spans whole rows between its two
@@ -2796,9 +2807,14 @@ translated locale still works.
 
 ### Colors look wrong
 
-A program that redefines the palette at runtime with `OSC 4` or `OSC 10`–`11` is
-ignored; the session renders with the static scheme. Nothing needs to be done
-about it, and nothing can be.
+A program that redefined colors with `OSC 4` or `OSC 10`–`12` keeps them over
+the scheme until it gives them back, and a scheme picked in the settings shows
+only in the colors it left alone. Most programs give them back as they exit.
+When one did not, reconnect, or put the scheme back in place:
+
+```bash
+printf '\e]104\a\e]110\a\e]111\a\e]112\a'
+```
 
 ### Getting more detail
 
@@ -2850,8 +2866,6 @@ This is the full list. The README's
   A terminal cannot send <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd>
   distinctly from <kbd>Ctrl</kbd>+<kbd>T</kbd> anyway, so nothing a shell could
   have received is lost.
-- **Runtime palette changes are ignored.** A program that redefines colors with
-  `OSC 4` or `OSC 10`–`11` renders with the static scheme.
 - A selection is anchored to lines of the scrollback, and is not re-anchored
   when a full scrollback drops its oldest lines under it.
 

@@ -2875,7 +2875,7 @@ impl Render for TerminalView {
         let (background, status) = {
             let session = self.session.read(cx);
             (
-                to_hsla(session.terminal().theme().background),
+                to_hsla(session.terminal().palette().background),
                 session.status().clone(),
             )
         };
@@ -3463,10 +3463,7 @@ impl Element for TerminalElement {
 
         let (mut snapshot, palette) = {
             let session = self.session.read(cx);
-            (
-                session.terminal().snapshot(),
-                session.terminal().theme().clone(),
-            )
+            (session.terminal().snapshot(), session.terminal().palette())
         };
         // Before anything is measured off it: the highlighter rewrites the
         // colors of the runs this frame paints, and it resolves a rule naming

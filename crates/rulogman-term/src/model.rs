@@ -8,6 +8,7 @@
 use std::cell::RefCell;
 use std::ops::Range;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use alacritty_terminal::Term;
 use alacritty_terminal::event::{Event, EventListener};
@@ -16,7 +17,7 @@ use alacritty_terminal::index::{Column, Line};
 use alacritty_terminal::term::ClipboardType;
 use alacritty_terminal::term::cell::{Cell, Flags};
 use alacritty_terminal::term::{Config, TermMode};
-use alacritty_terminal::vte::ansi::{CursorShape, Processor};
+use alacritty_terminal::vte::ansi::{CursorShape, Processor, Rgb as VteRgb};
 
 use crate::charset::{Charset, CharsetDecoder};
 use crate::cwd::CwdTracker;
@@ -72,6 +73,17 @@ struct SharedState {
     /// Replies the terminal wants to send back over the channel, for example
     /// the answer to a Device Status Report.
     pty_output: Vec<u8>,
+    /// Color queries — `OSC 4;n;?`, `OSC 10;?` to `OSC 12;?` — the chunk being
+    /// parsed asked, each with the place in [`Self::pty_output`] its answer
+    /// belongs.
+    ///
+    /// The answer needs the palette, and the palette is the scheme plus what
+    /// the program redefined, which lives in the `Term` the parser holds while
+    /// the questions arrive. So they are answered once the chunk is parsed,
+    /// each spliced in where it was asked: a program that follows `OSC 11;?`
+    /// with a Device Attributes query, to learn whether the first one is
+    /// supported at all, reads the answers in the order it asked.
+    color_requests: Vec<ColorRequest>,
     /// Whether a `BEL` arrived since the last drain.
     ///
     /// A flag rather than a count: every bell the shell rings between two
@@ -98,6 +110,27 @@ pub struct ClipboardWrite {
     pub text: String,
 }
 
+/// A color query waiting for the palette; see [`SharedState::color_requests`].
+struct ColorRequest {
+    /// Offset in [`SharedState::pty_output`] the answer goes to.
+    at: usize,
+    /// The palette slot asked about, numbered as [`TerminalTheme::slot`]
+    /// numbers them.
+    index: usize,
+    /// Writes the answer, in the form and with the terminator the question
+    /// came in.
+    format: Arc<dyn Fn(VteRgb) -> String + Send + Sync>,
+}
+
+impl std::fmt::Debug for ColorRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ColorRequest")
+            .field("at", &self.at)
+            .field("index", &self.index)
+            .finish_non_exhaustive()
+    }
+}
+
 /// Event sink that funnels the few events we care about into [`SharedState`].
 #[derive(Debug, Clone)]
 struct EventProxy {
@@ -121,6 +154,13 @@ impl EventListener for EventProxy {
                     .borrow_mut()
                     .pty_output
                     .extend_from_slice(text.as_bytes());
+            }
+            Event::ColorRequest(index, format) => {
+                let mut state = self.state.borrow_mut();
+                let at = state.pty_output.len();
+                state
+                    .color_requests
+                    .push(ColorRequest { at, index, format });
             }
             _ => {}
         }
@@ -325,12 +365,39 @@ impl TerminalModel {
         let cwd_changed = self.cwd.feed(bytes).is_some();
 
         self.parser.advance(&mut self.term, bytes);
+        self.answer_color_requests();
 
         if let Some(title) = self.state.borrow_mut().pending_title.take() {
             self.title = title;
         }
 
         cwd_changed
+    }
+
+    /// Answers the color queries the last chunk asked, each at the place among
+    /// the replies where it was asked; see [`SharedState::color_requests`].
+    ///
+    /// A query sees the palette as the whole chunk left it — the same thing
+    /// `alacritty` itself answers with, since it resolves them later still.
+    fn answer_color_requests(&self) {
+        let mut state = self.state.borrow_mut();
+        if state.color_requests.is_empty() {
+            return;
+        }
+        let requests = std::mem::take(&mut state.color_requests);
+        // Back to front, so splicing one answer in leaves the offsets of the
+        // ones before it where they were.
+        for request in requests.into_iter().rev() {
+            let color = self.theme.slot(request.index, Some(self.term.colors()));
+            let answer = (request.format)(VteRgb {
+                r: color.r,
+                g: color.g,
+                b: color.b,
+            });
+            state
+                .pty_output
+                .splice(request.at..request.at, answer.into_bytes());
+        }
     }
 
     /// Resize the terminal, clamping both dimensions to at least one cell.
@@ -496,8 +563,9 @@ impl TerminalModel {
     /// Resolve the final colors and attributes of a single cell.
     fn cell_style(&self, cell: &Cell) -> (Rgb, Rgb, RunFlags) {
         let flags = run_flags(cell.flags);
-        let mut fg = self.theme.resolve(cell.fg, true, flags);
-        let mut bg = self.theme.resolve(cell.bg, false, flags);
+        let overrides = Some(self.term.colors());
+        let mut fg = self.theme.resolve_over(cell.fg, true, flags, overrides);
+        let mut bg = self.theme.resolve_over(cell.bg, false, flags, overrides);
 
         if flags.contains(RunFlags::INVERSE) {
             std::mem::swap(&mut fg, &mut bg);
@@ -543,15 +611,32 @@ impl TerminalModel {
         }
     }
 
-    /// Replace the color palette. Existing content is re-colored on the next
+    /// Replace the color scheme. Existing content is re-colored on the next
     /// [`TerminalModel::snapshot`].
+    ///
+    /// What a program redefined for itself stays laid over the new scheme, as
+    /// it does in `xterm`, until the program resets it (`OSC 104`,
+    /// `OSC 110`–`112`) or the terminal is [reset](TerminalModel::reset). This
+    /// runs on every settings change, and a font size changed in the settings
+    /// is no reason to take a program's colors away from it.
     pub fn set_theme(&mut self, theme: TerminalTheme) {
         self.theme = theme;
     }
 
-    /// The palette currently in use.
+    /// The color scheme as configured.
     pub fn theme(&self) -> &TerminalTheme {
         &self.theme
+    }
+
+    /// The palette the screen is drawn with: the scheme, with whatever the
+    /// program running in the terminal redefined through `OSC 4` and
+    /// `OSC 10`–`12` laid over it.
+    ///
+    /// What the pane paints its own background, cursor and preedit with, so a
+    /// program that turns the background white gets a white pane rather than
+    /// white cells on the scheme's black.
+    pub fn palette(&self) -> TerminalTheme {
+        self.theme.overlaid(self.term.colors())
     }
 
     /// Set the charset the byte stream is in, in both directions.
@@ -644,7 +729,8 @@ impl TerminalModel {
     }
 
     /// Reset the terminal to its initial state, dropping screen, scrollback,
-    /// title, working directory and any half-parsed escape sequence.
+    /// title, working directory, the colors a program redefined and any
+    /// half-parsed escape sequence.
     ///
     /// The charset itself survives — it describes the host, not the screen — but
     /// the decoder's pending bytes go the same way the parser's do, and for the
@@ -1324,6 +1410,166 @@ mod tests {
         term.feed(b"\x1b[6n");
         assert_eq!(term.take_pty_output(), b"\x1b[1;1R");
         assert!(term.take_pty_output().is_empty());
+    }
+
+    /// The answer to a color query for `code`, the way xterm writes it.
+    fn color_answer(code: &str, color: Rgb, terminator: &str) -> Vec<u8> {
+        let Rgb { r, g, b } = color;
+        format!("\x1b]{code};rgb:{r:02x}{r:02x}/{g:02x}{g:02x}/{b:02x}{b:02x}{terminator}")
+            .into_bytes()
+    }
+
+    #[test]
+    fn color_queries_are_answered_from_the_scheme() {
+        let mut term = model(20, 3);
+        let theme = TerminalTheme::dark();
+
+        term.feed(b"\x1b]10;?\x07");
+        assert_eq!(
+            term.take_pty_output(),
+            color_answer("10", theme.foreground, "\x07")
+        );
+        term.feed(b"\x1b]11;?\x07");
+        assert_eq!(
+            term.take_pty_output(),
+            color_answer("11", theme.background, "\x07")
+        );
+        term.feed(b"\x1b]12;?\x07");
+        assert_eq!(
+            term.take_pty_output(),
+            color_answer("12", theme.cursor, "\x07")
+        );
+        // Answered with the terminator the question came in.
+        term.feed(b"\x1b]4;1;?\x1b\\");
+        assert_eq!(
+            term.take_pty_output(),
+            color_answer("4;1", theme.ansi[1], "\x1b\\")
+        );
+        // A slot past the 16 the scheme names: the xterm-256 cube.
+        term.feed(b"\x1b]4;196;?\x07");
+        assert_eq!(
+            term.take_pty_output(),
+            color_answer("4;196", Rgb::new(0xff, 0, 0), "\x07")
+        );
+    }
+
+    #[test]
+    fn color_answers_keep_their_place_among_the_other_replies() {
+        let mut term = model(20, 3);
+        let theme = TerminalTheme::dark();
+
+        // The way programs probe for support: the color question, then a
+        // Device Attributes query that every terminal answers.
+        term.feed(b"\x1b[6n\x1b]11;?\x07\x1b[c\x1b]10;?\x07");
+        let mut expected = b"\x1b[1;1R".to_vec();
+        expected.extend(color_answer("11", theme.background, "\x07"));
+        expected.extend_from_slice(b"\x1b[?6c");
+        expected.extend(color_answer("10", theme.foreground, "\x07"));
+        assert_eq!(term.take_pty_output(), expected);
+    }
+
+    #[test]
+    fn a_question_split_across_feeds_is_answered_once_it_ends() {
+        let mut term = model(20, 3);
+        term.feed(b"\x1b]11;");
+        assert!(term.take_pty_output().is_empty());
+        term.feed(b"?\x07");
+        assert_eq!(
+            term.take_pty_output(),
+            color_answer("11", TerminalTheme::dark().background, "\x07")
+        );
+    }
+
+    #[test]
+    fn redefined_colors_are_drawn_and_reported() {
+        let mut term = model(20, 3);
+        let red = Rgb::new(0x12, 0x34, 0x56);
+        let white = Rgb::new(0xff, 0xff, 0xff);
+        let black = Rgb::new(0, 0, 0);
+
+        term.feed(b"\x1b]4;1;rgb:12/34/56\x07\x1b]11;#ffffff\x07\x1b]10;#000000\x07");
+        term.feed(b"\x1b[31mr\x1b[0mx");
+
+        let line = &term.snapshot().lines[0];
+        assert_eq!(line.runs[0].fg, red);
+        assert_eq!(line.runs[1].fg, black);
+        assert_eq!(line.runs[1].bg, white);
+
+        // The pane paints its own surface with the redefined colors; the
+        // scheme as configured is untouched.
+        let palette = term.palette();
+        assert_eq!(palette.background, white);
+        assert_eq!(palette.foreground, black);
+        assert_eq!(palette.ansi[1], red);
+        assert_eq!(term.theme().background, TerminalTheme::dark().background);
+
+        term.feed(b"\x1b]11;?\x07\x1b]4;1;?\x07");
+        let mut expected = color_answer("11", white, "\x07");
+        expected.extend(color_answer("4;1", red, "\x07"));
+        assert_eq!(term.take_pty_output(), expected);
+    }
+
+    #[test]
+    fn bold_and_dim_apply_on_top_of_redefined_colors() {
+        let mut term = model(20, 3);
+        let red = Rgb::new(0x90, 0x30, 0x30);
+        let bright_red = Rgb::new(0xff, 0x80, 0x80);
+
+        term.feed(b"\x1b]4;1;#903030;9;#ff8080\x07");
+        term.feed(b"\x1b[1;31mb\x1b[0;2;31md\x1b[0;38;5;9mx");
+
+        let runs = &term.snapshot().lines[0].runs;
+        assert_eq!(runs[0].fg, bright_red);
+        assert_eq!(runs[1].fg, Rgb::new(0x60, 0x20, 0x20));
+        assert_eq!(runs[2].fg, bright_red);
+        assert_eq!(term.palette().ansi[1], red);
+    }
+
+    #[test]
+    fn a_redefined_cube_color_is_drawn() {
+        let mut term = model(20, 3);
+        term.feed(b"\x1b]4;196;#00ff00\x07\x1b[38;5;196mx");
+        assert_eq!(term.snapshot().lines[0].runs[0].fg, Rgb::new(0, 0xff, 0));
+    }
+
+    #[test]
+    fn resetting_a_redefined_color_brings_the_scheme_back() {
+        let mut term = model(20, 3);
+        let theme = TerminalTheme::dark();
+        term.feed(b"\x1b]4;1;#010203;2;#040506\x07\x1b]10;#070809\x07\x1b]11;#0a0b0c\x07");
+        term.feed(b"\x1b]12;#0d0e0f\x07");
+
+        term.feed(b"\x1b]104;1\x07");
+        let palette = term.palette();
+        assert_eq!(palette.ansi[1], theme.ansi[1]);
+        assert_eq!(palette.ansi[2], Rgb::new(4, 5, 6));
+
+        // `OSC 104` with no index resets every indexed color.
+        term.feed(b"\x1b]104\x07");
+        assert_eq!(term.palette().ansi[2], theme.ansi[2]);
+        assert_eq!(term.palette().foreground, Rgb::new(7, 8, 9));
+
+        term.feed(b"\x1b]110\x07\x1b]111\x07\x1b]112\x07");
+        let palette = term.palette();
+        assert_eq!(palette.foreground, theme.foreground);
+        assert_eq!(palette.background, theme.background);
+        assert_eq!(palette.cursor, theme.cursor);
+    }
+
+    #[test]
+    fn redefined_colors_outlive_a_scheme_change_but_not_a_reset() {
+        let mut term = model(20, 3);
+        let background = Rgb::new(0x10, 0x20, 0x30);
+        term.feed(b"\x1b]11;#102030\x07");
+
+        // Settings changes re-apply the scheme; the program's color stays.
+        term.set_theme(TerminalTheme::light());
+        let palette = term.palette();
+        assert_eq!(palette.background, background);
+        assert_eq!(palette.foreground, TerminalTheme::light().foreground);
+
+        term.reset();
+        assert_eq!(term.palette().background, TerminalTheme::light().background);
     }
 
     /// `안녕하세요` in EUC-KR.
