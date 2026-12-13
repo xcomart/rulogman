@@ -353,15 +353,12 @@ impl ConnectionDialog {
                 .child(text)
         };
 
-        let mut body = div()
-            .flex()
-            .flex_col()
-            .min_h_0()
-            .gap(px(10.))
-            .child(muted(ts!(
-                "connection.ssh_import.source",
-                path = import.path.display().to_string()
-            )));
+        // Its own height: in a short window the modal scrolls it whole.
+        // Squeezed instead, what did not fit would be cut off, not scrolled to.
+        let mut body = div().flex().flex_col().gap(px(10.)).child(muted(ts!(
+            "connection.ssh_import.source",
+            path = import.path.display().to_string()
+        )));
 
         let checked = self.import_checked_count();
         let close = Button::new("connection-ssh-import-cancel", ts!("common.cancel"))
