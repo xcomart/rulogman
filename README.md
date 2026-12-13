@@ -460,6 +460,13 @@ contribution guide.
 See the [contribution guide](CONTRIBUTING.md) for development setup, tests,
 project structure and the workflow for submitting changes.
 
+## Privacy
+
+rulogman collects no information: no telemetry, no usage statistics and no
+crash reports. It connects only to the SSH servers you configure and to GitHub
+to check for updates. Settings and profiles stay on your computer and passwords
+in the operating system's credential store. See the [privacy policy](PRIVACY.md).
+
 ## License
 
 MIT — see [LICENSE](LICENSE). The gpui crates `rugpui` vendors keep their
