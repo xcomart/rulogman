@@ -986,6 +986,48 @@ jobs:
           mv -f "$manifest.new" "$manifest"
           sed -n '/^\(Dependencies\|ProductCode\|Installers\):/,/^ManifestType:/p' "$manifest"
 
+      # Windows Package Manager policy 1.5.1 asks for a privacy policy, and
+      # winget-pkgs' moderators held rudbgen's first package (pull request
+      # 462040) until its manifest linked one. wingetcreate copies the locale
+      # fields of the published version, and the versions published before
+      # PRIVACY.md existed have no PrivacyUrl, so it never adds one on its
+      # own. The line goes in right after PublisherSupportUrl, where the
+      # schema lists it, in the file's own line endings, and only when the
+      # file has none yet: once a published version carries the URL,
+      # wingetcreate copies it over and nothing is added a second time. The
+      # validator objects to a field that went missing, not to a new one. A
+      # locale file without PublisherSupportUrl fails the step rather than
+      # going out without the URL.
+      - name: Add the privacy policy to the manifest
+        if: steps.check.outputs.submit == 'true'
+        shell: bash
+        env:
+          PRIVACY_URL: https://github.com/xcomart/rulogman/blob/main/PRIVACY.md
+        run: |
+          set -euo pipefail
+          id=Xcomart.Rulogman
+          locale=$(find "$RUNNER_TEMP/winget" -name "$id.locale.en-US.yaml")
+          test -f "$locale"
+          name=$(basename "$locale")
+          if grep -q '^PrivacyUrl:' "$locale"; then
+            echo "$name already has a PrivacyUrl; leaving it as it is"
+          else
+            # In the file's own line endings, right after PublisherSupportUrl.
+            # The END rule fails the step when that line is not there, rather
+            # than submitting a manifest without the URL.
+            if ! awk '
+              BEGIN { url = ENVIRON["PRIVACY_URL"] }
+              { eol = sub(/\r$/, "") ? "\r\n" : "\n"; printf "%s%s", $0, eol }
+              /^PublisherSupportUrl:/ && !done { printf "PrivacyUrl: %s%s", url, eol; done = 1 }
+              END { if (!done) exit 1 }
+            ' "$locale" > "$locale.new"; then
+              echo "::error title=winget::$name has no PublisherSupportUrl line to put the PrivacyUrl after"
+              exit 1
+            fi
+            mv -f "$locale.new" "$locale"
+          fi
+          grep -E '^(PublisherSupportUrl|PrivacyUrl):' "$locale"
+
       - name: Add the release notes to the manifest
         if: steps.check.outputs.submit == 'true'
         shell: bash
