@@ -69,9 +69,10 @@ impl Render for ConnectionDialog {
                 .child(note)
         });
 
-        // Only the form scrolls; the footer stays put. The modal caps the panel
-        // at the window height, and the `min_h_0` chain from here down is what
-        // turns that cap into a scrolling body instead of a clipped one.
+        // Only the form scrolls; the footer stays put under the modal's body.
+        // The modal caps the panel at the window height, and the `min_h_0`
+        // chain from here down is what turns that cap into a scrolling form
+        // instead of a clipped one.
         let body = div()
             .flex()
             .flex_col()
@@ -118,8 +119,8 @@ impl Render for ConnectionDialog {
                             .children((!local).then(|| self.render_tails(cx))),
                     )
                     .children(body_bar.render(&theme)),
-            )
-            .child(self.render_footer(cx));
+            );
+        let footer = self.render_footer(cx);
 
         let on_dismiss = {
             let this = cx.entity();
@@ -173,6 +174,7 @@ impl Render for ConnectionDialog {
                     body,
                     on_dismiss,
                 )
+                .footer(footer)
                 // A click outside a form holding edits asks first, the way
                 // `Escape` and *Cancel* do; with nothing to lose it closes.
                 .dismiss_guard({
