@@ -2166,7 +2166,7 @@ section the body is scrolled to — however it was scrolled there.
 
 | Setting | Values | Notes |
 | --- | --- | --- |
-| **Interface theme** | One Dark, One Light, Solarized Dark, Solarized Light, Gruvbox Dark, Dracula, plus any of your own | One Dark by default. Each option previews the palette it stands for. Also recolors the window caption on Windows. See [Themes and color schemes](#themes-and-color-schemes). |
+| **Interface theme** | One Dark, One Light, Solarized Dark, Solarized Light, Gruvbox Dark, Dracula, Catppuccin Frappé, Catppuccin Macchiato, Catppuccin Mocha, Catppuccin Latte, plus any of your own | One Dark by default. Each option previews the palette it stands for. Also recolors the window caption on Windows. See [Themes and color schemes](#themes-and-color-schemes). |
 | **Title bar** | Drawn by rulogman, Drawn by the system | Drawn by rulogman by default: the tab strip doubles as the title bar, with the application name at one end and the window buttons at the other. Drawn by the system brings back the caption the operating system draws. |
 | **Interface language** | Use the system setting, or one of eight | German, English, Spanish, French, Japanese, Korean, Russian, Simplified Chinese. Each is listed under its own name. |
 | **Interface size** | pt (6–32) | 13 by default. The size of the chrome's text — tabs, menus, dialogs, the status bar, the files panel, a followed file's header — and everything sized to hold it, which follows it: the heights of rows, the icons, check boxes and switches, the icon buttons, the columns of the dialogs' tables, the dialogs themselves and the files panel's width. Borders, gaps and paddings keep their size. The terminal's own font is **Font size** under Terminal. The label columns of the settings and connection dialogs widen to the longest label of the language on screen, so no label is broken mid-word. |
@@ -2238,8 +2238,16 @@ their own, because an empty list is a decision and is kept as one.
 
 The two palettes are chosen independently. The **UI theme** colors the chrome
 — window, tab strip, dialogs, the file panel — and the **color scheme** colors
-the terminal grid. Six of each ship with rulogman under the same six names, so
-picking "Dracula" in both places is one word twice.
+the terminal grid. Ten UI themes and six color schemes ship with rulogman. The
+six schemes carry the names of six of the UI themes, so picking "Dracula" in
+both places is one word twice, and picking one of those six UI themes switches
+the color scheme to match; the scheme picker never changes the UI theme. The
+four Catppuccin flavors are UI themes only and leave the color scheme as it is.
+
+The built-in palettes adapt color schemes published by others under the MIT
+license — Atom's One Dark and One Light, Solarized, Gruvbox, Dracula and
+Catppuccin. [Color themes](../README.md#color-themes) in the README names the
+original, author and license of each.
 
 Beyond the six, both are files, and both live next to `settings.json`:
 
@@ -2266,7 +2274,7 @@ palette is currently selected.
 | Button | What it does |
 | --- | --- |
 | **Duplicate** | Copies the selected palette — a built-in one included — into a file of its own named "… copy", then opens it for editing. This is how a palette of your own usually starts. |
-| **Edit** | Opens a palette you own. Grayed out for the six that ship with rulogman; duplicate one instead. |
+| **Edit** | Opens a palette you own. Grayed out for the ones that ship with rulogman; duplicate one instead. |
 | **Delete** | Removes the file, after asking. The picker falls back to the default palette. |
 | **Import** | Reads `*.json` files from anywhere on the disk into the right directory. Several at once; anything that is not a palette of that kind is skipped, and the row says why the first refusal was refused — including "this is a palette of the other kind, import it under the other picker", which is the mistake most easily made. |
 | **Export** | Writes the selected palette out to a file you choose — built-in ones included, which is the easiest way to get a starting point to edit elsewhere or to share. |

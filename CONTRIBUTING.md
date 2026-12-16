@@ -182,4 +182,8 @@ checks, fetch `origin/main`, and tag its verified latest commit before publishin
 Do not move an existing release tag.
 
 Contributions are covered by the repository's [MIT license](LICENSE). Preserve
-third-party notices when incorporating external code.
+third-party notices when incorporating external code. When a change adds,
+removes or updates a dependency, regenerate
+[docs/third-party-licenses.md](docs/third-party-licenses.md) with
+`python3 scripts/third-party-licenses.py`; a new built-in color theme goes into
+the README's [color theme list](README.md#color-themes) by hand.

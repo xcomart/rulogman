@@ -382,17 +382,17 @@ that reach the network need only loopback.
 
 The heavy lifting is done by these projects:
 
-| Library | Role |
-| --- | --- |
-| [gpui](https://github.com/zed-industries/zed/tree/main/crates/gpui) | GPU-accelerated UI framework, from the Zed editor (a pinned git revision, partly [vendored and patched](#gpui-comes-from-git-and-four-of-its-crates-are-vendored-in-rugpui)) |
-| [russh](https://github.com/warp-tech/russh) | Pure-Rust SSH client: transport, authentication, pty and shell channels |
-| [russh-sftp](https://github.com/AspectUnk/russh-sftp) | SFTP client for the remote files panel, on a channel of the same connection |
-| [alacritty_terminal](https://github.com/alacritty/alacritty) | Terminal emulation: grid, VTE parsing, scrollback — and the unix pty behind a local session |
-| [portable-pty](https://github.com/wez/wezterm/tree/main/pty) | The Windows ConPTY behind a local session |
-| [tokio](https://github.com/tokio-rs/tokio) | Async runtime for the SSH transport thread |
-| [keyring](https://github.com/open-source-cooperative/keyring-rs) | OS credential store: Windows Credential Manager, macOS Keychain, Secret Service |
-| [directories](https://github.com/soc/directories-rs) | Per-platform configuration paths, and the home directory the save dialog opens in |
-| [ureq](https://github.com/algesten/ureq) | The one HTTPS client: the update check, and the download the self-update runs on |
+| Library | Role | License |
+| --- | --- | --- |
+| [gpui](https://github.com/zed-industries/zed/tree/main/crates/gpui) | GPU-accelerated UI framework, from the Zed editor (a pinned git revision, partly [vendored and patched](#gpui-comes-from-git-and-four-of-its-crates-are-vendored-in-rugpui)) | Apache-2.0 |
+| [russh](https://github.com/warp-tech/russh) | Pure-Rust SSH client: transport, authentication, pty and shell channels | Apache-2.0 |
+| [russh-sftp](https://github.com/AspectUnk/russh-sftp) | SFTP client for the remote files panel, on a channel of the same connection | Apache-2.0 |
+| [alacritty_terminal](https://github.com/alacritty/alacritty) | Terminal emulation: grid, VTE parsing, scrollback — and the unix pty behind a local session | Apache-2.0 |
+| [portable-pty](https://github.com/wez/wezterm/tree/main/pty) | The Windows ConPTY behind a local session | MIT |
+| [tokio](https://github.com/tokio-rs/tokio) | Async runtime for the SSH transport thread | MIT |
+| [keyring](https://github.com/open-source-cooperative/keyring-rs) | OS credential store: Windows Credential Manager, macOS Keychain, Secret Service | MIT OR Apache-2.0 |
+| [directories](https://github.com/soc/directories-rs) | Per-platform configuration paths, and the home directory the save dialog opens in | MIT OR Apache-2.0 |
+| [ureq](https://github.com/algesten/ureq) | The one HTTPS client: the update check, and the download the self-update runs on | MIT OR Apache-2.0 |
 
 Supporting crates:
 [serde](https://github.com/serde-rs/serde) /
@@ -422,6 +422,37 @@ in place), [raw-window-handle](https://github.com/rust-windowing/raw-window-hand
 (HWND access), [winresource](https://github.com/BenjaminRi/winresource)
 (icon embedding). Tests additionally use
 [rand](https://github.com/rust-random/rand).
+
+Every crate and component that ships, with its license, is listed in
+[Third-party licenses](docs/third-party-licenses.md).
+
+### Color themes
+
+None of the built-in palettes is original to rulogman: each adapts a color
+scheme its author published under the MIT license. The colors are the
+published ones; which color fills which slot of the interface or the terminal,
+and the few slots an original does not define, are rulogman's own reading of
+it, so a palette here can differ in detail from the same scheme elsewhere. The
+four Catppuccin flavors are interface themes only; the other six are both an
+interface theme and a terminal color scheme.
+
+| Built-in palette | Original | Author | License |
+| --- | --- | --- | --- |
+| One Dark, One Light | Atom's [One Dark](https://github.com/atom/atom/tree/master/packages/one-dark-syntax) and [One Light](https://github.com/atom/atom/tree/master/packages/one-light-syntax) themes | GitHub Inc. | [MIT](https://github.com/atom/atom/blob/master/LICENSE.md) |
+| Solarized Dark, Solarized Light | [Solarized](https://ethanschoonover.com/solarized/) | Ethan Schoonover | [MIT](https://github.com/altercation/solarized/blob/master/LICENSE) |
+| Gruvbox Dark | [gruvbox](https://github.com/morhetz/gruvbox) | Pavel Pertsev (morhetz) | MIT/X11 |
+| Dracula | [Dracula](https://draculatheme.com/) | Dracula Theme, created by Zeno Rocha | [MIT](https://github.com/dracula/dracula-theme/blob/main/LICENSE) |
+| Catppuccin Frappé, Macchiato, Mocha, Latte | [Catppuccin](https://catppuccin.com/): its [palette](https://github.com/catppuccin/palette) (v1.8.0) and [style guide](https://github.com/catppuccin/catppuccin/blob/main/docs/style-guide.md) | Catppuccin | [MIT](https://github.com/catppuccin/catppuccin/blob/main/LICENSE) |
+
+The terminal schemes take their sixteen ANSI colors from each project's own
+terminal definition: Solarized's `solarized.xresources`,
+[gruvbox-contrib](https://github.com/morhetz/gruvbox-contrib)'s
+`gruvbox-dark.xresources` and Dracula's
+[xresources](https://github.com/dracula/xresources); each scheme's mapping is
+documented beside its constructor in
+[`rulogman-term`'s theme module](crates/rulogman-term/src/theme.rs). How the
+interface palettes map onto their slots is documented in rugpui's
+[theming guide](https://github.com/xcomart/rugpui/blob/main/docs/theming.md#where-the-built-in-palettes-come-from).
 
 ## Limitations
 
@@ -470,4 +501,5 @@ in the operating system's credential store. See the [privacy policy](PRIVACY.md)
 ## License
 
 MIT — see [LICENSE](LICENSE). The gpui crates `rugpui` vendors keep their
-upstream licenses.
+upstream licenses, and every third-party component keeps its own; see
+[Third-party licenses](docs/third-party-licenses.md).
