@@ -2177,7 +2177,7 @@ section the body is scrolled to — however it was scrolled there.
 
 | Setting | Values | Notes |
 | --- | --- | --- |
-| **Color scheme** | One Dark, One Light, Solarized Dark, Solarized Light, Gruvbox Dark, Dracula, plus any of your own | Each option shows a live preview of its background, foreground and six ANSI colors. One Dark by default. See [Themes and color schemes](#themes-and-color-schemes). |
+| **Color scheme** | One Dark, One Light, Solarized Dark, Solarized Light, Gruvbox Dark, Dracula, Catppuccin Frappé, Catppuccin Macchiato, Catppuccin Mocha, Catppuccin Latte, plus any of your own | Each option shows a live preview of its background, foreground and six ANSI colors. One Dark by default. See [Themes and color schemes](#themes-and-color-schemes). |
 | **Font** | Use the system setting, or any installed family | The list is read from the fonts on the machine each time the dialog opens. |
 | **Font size** | 6–32 pt | 14 by default. |
 | **Scrollback** | up to 100 000 lines | 5 000 by default. |
@@ -2238,18 +2238,17 @@ their own, because an empty list is a decision and is kept as one.
 
 The two palettes are chosen independently. The **UI theme** colors the chrome
 — window, tab strip, dialogs, the file panel — and the **color scheme** colors
-the terminal grid. Ten UI themes and six color schemes ship with rulogman. The
-six schemes carry the names of six of the UI themes, so picking "Dracula" in
-both places is one word twice, and picking one of those six UI themes switches
-the color scheme to match; the scheme picker never changes the UI theme. The
-four Catppuccin flavors are UI themes only and leave the color scheme as it is.
+the terminal grid. Ten of each ship with rulogman under the same ten names, so
+picking "Dracula" in both places is one word twice — and picking a built-in UI
+theme switches the color scheme to the one of the same name; the scheme picker
+never changes the UI theme.
 
 The built-in palettes adapt color schemes published by others under the MIT
 license — Atom's One Dark and One Light, Solarized, Gruvbox, Dracula and
 Catppuccin. [Color themes](../README.md#color-themes) in the README names the
 original, author and license of each.
 
-Beyond the six, both are files, and both live next to `settings.json`:
+Beyond the ten, both are files, and both live next to `settings.json`:
 
 | | Directory | Format |
 | --- | --- | --- |

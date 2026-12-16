@@ -432,9 +432,8 @@ None of the built-in palettes is original to rulogman: each adapts a color
 scheme its author published under the MIT license. The colors are the
 published ones; which color fills which slot of the interface or the terminal,
 and the few slots an original does not define, are rulogman's own reading of
-it, so a palette here can differ in detail from the same scheme elsewhere. The
-four Catppuccin flavors are interface themes only; the other six are both an
-interface theme and a terminal color scheme.
+it, so a palette here can differ in detail from the same scheme elsewhere.
+Every one of them is both an interface theme and a terminal color scheme.
 
 | Built-in palette | Original | Author | License |
 | --- | --- | --- | --- |
@@ -447,8 +446,9 @@ interface theme and a terminal color scheme.
 The terminal schemes take their sixteen ANSI colors from each project's own
 terminal definition: Solarized's `solarized.xresources`,
 [gruvbox-contrib](https://github.com/morhetz/gruvbox-contrib)'s
-`gruvbox-dark.xresources` and Dracula's
-[xresources](https://github.com/dracula/xresources); each scheme's mapping is
+`gruvbox-dark.xresources`, Dracula's
+[xresources](https://github.com/dracula/xresources) and the `ansiColors`
+table of the Catppuccin palette; each scheme's mapping is
 documented beside its constructor in
 [`rulogman-term`'s theme module](crates/rulogman-term/src/theme.rs). How the
 interface palettes map onto their slots is documented in rugpui's
