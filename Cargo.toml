@@ -45,10 +45,10 @@ members = ["crates/*"]
 # the vendored crates below can be overridden the same way when those are what
 # changed.
 [patch."https://github.com/zed-industries/zed"]
-gpui = { git = "https://github.com/xcomart/rugpui", rev = "158a528cc2333e70cea903dd103f23d392e03b3d" }
-gpui_linux = { git = "https://github.com/xcomart/rugpui", rev = "158a528cc2333e70cea903dd103f23d392e03b3d" }
-gpui_macos = { git = "https://github.com/xcomart/rugpui", rev = "158a528cc2333e70cea903dd103f23d392e03b3d" }
-gpui_windows = { git = "https://github.com/xcomart/rugpui", rev = "158a528cc2333e70cea903dd103f23d392e03b3d" }
+gpui = { git = "https://github.com/xcomart/rugpui", rev = "77425031d7694f63ec6a2c6d8ed0fcf3e0de0c9a" }
+gpui_linux = { git = "https://github.com/xcomart/rugpui", rev = "77425031d7694f63ec6a2c6d8ed0fcf3e0de0c9a" }
+gpui_macos = { git = "https://github.com/xcomart/rugpui", rev = "77425031d7694f63ec6a2c6d8ed0fcf3e0de0c9a" }
+gpui_windows = { git = "https://github.com/xcomart/rugpui", rev = "77425031d7694f63ec6a2c6d8ed0fcf3e0de0c9a" }
 
 # unicode-width 0.2 follows Unicode 16, which promoted a handful of symbol
 # blocks from one column to two. The rest of the deployed world did not move
@@ -82,10 +82,10 @@ gpui_windows = { git = "https://github.com/xcomart/rugpui", rev = "158a528cc2333
 # below — see the comment on the first patch table for why that has to hold
 # across all eight.
 [patch.crates-io]
-unicode-width = { git = "https://github.com/xcomart/rugpui", rev = "158a528cc2333e70cea903dd103f23d392e03b3d" }
+unicode-width = { git = "https://github.com/xcomart/rugpui", rev = "77425031d7694f63ec6a2c6d8ed0fcf3e0de0c9a" }
 
 [workspace.package]
-version = "0.6.8"
+version = "0.6.9"
 edition = "2024"
 license = "MIT"
 authors = ["rulogman contributors"]
@@ -248,11 +248,11 @@ gpui_platform = { git = "https://github.com/zed-industries/zed", rev = "56934ec0
 # All three are built on the gpui the patch table at the top of this file points
 # at, and all three are taken at that same revision; see the comment there for
 # why that has to hold.
-rugpui = { git = "https://github.com/xcomart/rugpui", rev = "158a528cc2333e70cea903dd103f23d392e03b3d" }
-rugpui-editor = { git = "https://github.com/xcomart/rugpui", rev = "158a528cc2333e70cea903dd103f23d392e03b3d", features = [
+rugpui = { git = "https://github.com/xcomart/rugpui", rev = "77425031d7694f63ec6a2c6d8ed0fcf3e0de0c9a" }
+rugpui-editor = { git = "https://github.com/xcomart/rugpui", rev = "77425031d7694f63ec6a2c6d8ed0fcf3e0de0c9a", features = [
     "custom-syntax",
 ] }
-rugpui-shell = { git = "https://github.com/xcomart/rugpui", rev = "158a528cc2333e70cea903dd103f23d392e03b3d" }
+rugpui-shell = { git = "https://github.com/xcomart/rugpui", rev = "77425031d7694f63ec6a2c6d8ed0fcf3e0de0c9a" }
 
 # --- internal crates ---
 rulogman-core = { path = "crates/rulogman-core" }
