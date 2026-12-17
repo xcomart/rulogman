@@ -307,64 +307,15 @@ into a platform-independent core (`gpui`), a façade that links a backend in
 `gpui_platform` are git dependencies on one pinned revision of Zed's monorepo —
 a revision and never a branch, so that two checkouts build the same application.
 
-Four of those crates are vendored under `rugpui`'s `vendor/` and patched back over
-the git source through `[patch."https://github.com/zed-industries/zed"]` in this
-workspace's manifest. rulogman no longer keeps copies of its own: the widgets and
-the patched framework they are written against are one repository, so a fix made
-once is a fix in every application that draws with them. Each vendored copy is
-the upstream directory with its manifest flattened — workspace inheritance
-resolved, sibling crates repointed at the same revision — and every change to the
-code marked `RULOGMAN PATCH`, after the project the trees were first grown in, so
-a diff against the upstream tree at that revision shows exactly what is carried:
-
-- **`Window::set_titlebar_transparent`.** Upstream decides at window creation
-  whether the platform caption exists, and offers no way back. This API flips it
-  on a live window, which is what lets the title-bar setting apply without
-  reopening the window and losing the sessions inside it. It has to reach the
-  backends, so it is a `PlatformWindow` method — which is why the core is
-  vendored at all, rather than only the two backends that implement it
-  (`gpui_macos`, `gpui_windows`).
-- **X11 transparency under client-side decorations.** `is_transparent` ignored
-  them, unlike its Wayland counterpart, so the transparent shadow band around a
-  self-decorated window composited as solid black.
-- **X11 blur behind.** The X11 backend has no counterpart to the Wayland one's
-  `org_kde_kwin_blur`, so a blurred background appearance did nothing on KDE
-  X11; `update_blur_region` keeps KWin's `_KDE_NET_WM_BLUR_BEHIND_REGION` in
-  step with the window.
-- **`Application::on_service_request`.** macOS lets a bundle declare entries
-  under `NSServices` — the ones in the Finder's right-click *Services* submenu —
-  and choosing one wakes the application with the selection on a pasteboard.
-  gpui knows about `application:openURLs:` and nothing about services, and an
-  application cannot add the missing half itself: the provider has to be
-  registered on `NSApplication` before the run loop starts, which is inside
-  `Platform::run`. This is what puts *New rulogman Window Here* and *New
-  rulogman Tab Here* in that submenu. The core carries a defaulted trait method,
-  so the three non-Apple backends are untouched.
-- **macOS 26 blur behind.** Liquid Glass rebuilds the private layer tree under
-  an `NSVisualEffectView`, so upstream's effect-view path on macOS 26 (Tahoe)
-  and later leaves a window merely translucent, with nothing blurred behind
-  it. On 26 and up, `set_background_appearance` blurs the way gpui 0.2.2 did
-  instead, calling the legacy WindowServer private API
-  `CGSSetWindowBackgroundBlurRadius` directly (radius 80, back to 0 for
-  Opaque/Transparent).
-- **Content clip regions.** Disjoint clip regions, inherited by deferred
-  overlays and cached draws, which is how the shell clips the window's rounded
-  corners without padding; shadow clipping and culling cover the shader's full
-  blur extent.
-- **Modal focus traps.** <kbd>Tab</kbd> traversal stays inside the topmost
-  dialog, the trap is replayed with cached tab stops, and a form without key
-  bindings of its own gets default <kbd>Tab</kbd> traversal.
-- **Native scrolling before custom wheel handlers.** `div` registers its scroll
-  listener first, so that with reverse-order bubbling a wheel handler can
-  consume the event before the default offset update — what smooth form
-  scrolling needs.
-- **macOS restart after an update.** The relaunch waits for the old process and
-  asks for a new instance of the exact bundle with `open -n -a`, retrying
-  transient LaunchServices failures.
-
-Moving the revision forward means re-flattening the manifests and replaying the
-marked hunks, in `rugpui`. Delete a hunk, and then the vendored crate once it holds
-none, whenever upstream grows its own answer.
+Four of those crates — `gpui`, `gpui_linux`, `gpui_macos` and `gpui_windows` —
+are patched back over the git source through
+`[patch."https://github.com/zed-industries/zed"]` in this workspace's manifest,
+pointing at the copies `rugpui` vendors: among them the live title-bar switch,
+X11 transparency and blur fixes, a macOS 26 blur fix and the macOS *Services*
+entries upstream has no answer for. rulogman keeps no copies of its own, so a
+fix made there reaches every application that draws with the widgets. What each
+patch does, and how the revision moves forward, is documented in
+[`rugpui`'s README](https://github.com/xcomart/rugpui#the-vendored-gpui).
 
 A fifth vendored tree lives beside them, `rugpui`'s `vendor/unicode-width`, and is
 patched in here through `[patch.crates-io]`. It narrows the handful of symbol
@@ -431,17 +382,17 @@ that reach the network need only loopback.
 
 The heavy lifting is done by these projects:
 
-| Library | Role |
-| --- | --- |
-| [gpui](https://github.com/zed-industries/zed/tree/main/crates/gpui) | GPU-accelerated UI framework, from the Zed editor (a pinned git revision, partly [vendored and patched](#gpui-comes-from-git-and-four-of-its-crates-are-vendored-in-rugpui)) |
-| [russh](https://github.com/warp-tech/russh) | Pure-Rust SSH client: transport, authentication, pty and shell channels |
-| [russh-sftp](https://github.com/AspectUnk/russh-sftp) | SFTP client for the remote files panel, on a channel of the same connection |
-| [alacritty_terminal](https://github.com/alacritty/alacritty) | Terminal emulation: grid, VTE parsing, scrollback — and the unix pty behind a local session |
-| [portable-pty](https://github.com/wez/wezterm/tree/main/pty) | The Windows ConPTY behind a local session |
-| [tokio](https://github.com/tokio-rs/tokio) | Async runtime for the SSH transport thread |
-| [keyring](https://github.com/open-source-cooperative/keyring-rs) | OS credential store: Windows Credential Manager, macOS Keychain, Secret Service |
-| [directories](https://github.com/soc/directories-rs) | Per-platform configuration paths, and the home directory the save dialog opens in |
-| [ureq](https://github.com/algesten/ureq) | The one HTTPS client: the update check, and the download the self-update runs on |
+| Library | Role | License |
+| --- | --- | --- |
+| [gpui](https://github.com/zed-industries/zed/tree/main/crates/gpui) | GPU-accelerated UI framework, from the Zed editor (a pinned git revision, partly [vendored and patched](#gpui-comes-from-git-and-four-of-its-crates-are-vendored-in-rugpui)) | Apache-2.0 |
+| [russh](https://github.com/warp-tech/russh) | Pure-Rust SSH client: transport, authentication, pty and shell channels | Apache-2.0 |
+| [russh-sftp](https://github.com/AspectUnk/russh-sftp) | SFTP client for the remote files panel, on a channel of the same connection | Apache-2.0 |
+| [alacritty_terminal](https://github.com/alacritty/alacritty) | Terminal emulation: grid, VTE parsing, scrollback — and the unix pty behind a local session | Apache-2.0 |
+| [portable-pty](https://github.com/wez/wezterm/tree/main/pty) | The Windows ConPTY behind a local session | MIT |
+| [tokio](https://github.com/tokio-rs/tokio) | Async runtime for the SSH transport thread | MIT |
+| [keyring](https://github.com/open-source-cooperative/keyring-rs) | OS credential store: Windows Credential Manager, macOS Keychain, Secret Service | MIT OR Apache-2.0 |
+| [directories](https://github.com/soc/directories-rs) | Per-platform configuration paths, and the home directory the save dialog opens in | MIT OR Apache-2.0 |
+| [ureq](https://github.com/algesten/ureq) | The one HTTPS client: the update check, and the download the self-update runs on | MIT OR Apache-2.0 |
 
 Supporting crates:
 [serde](https://github.com/serde-rs/serde) /
@@ -471,6 +422,37 @@ in place), [raw-window-handle](https://github.com/rust-windowing/raw-window-hand
 (HWND access), [winresource](https://github.com/BenjaminRi/winresource)
 (icon embedding). Tests additionally use
 [rand](https://github.com/rust-random/rand).
+
+Every crate and component that ships, with its license, is listed in
+[Third-party licenses](docs/third-party-licenses.md).
+
+### Color themes
+
+None of the built-in palettes is original to rulogman: each adapts a color
+scheme its author published under the MIT license. The colors are the
+published ones; which color fills which slot of the interface or the terminal,
+and the few slots an original does not define, are rulogman's own reading of
+it, so a palette here can differ in detail from the same scheme elsewhere.
+Every one of them is both an interface theme and a terminal color scheme.
+
+| Built-in palette | Original | Author | License |
+| --- | --- | --- | --- |
+| One Dark, One Light | Atom's [One Dark](https://github.com/atom/atom/tree/master/packages/one-dark-syntax) and [One Light](https://github.com/atom/atom/tree/master/packages/one-light-syntax) themes | GitHub Inc. | [MIT](https://github.com/atom/atom/blob/master/LICENSE.md) |
+| Solarized Dark, Solarized Light | [Solarized](https://ethanschoonover.com/solarized/) | Ethan Schoonover | [MIT](https://github.com/altercation/solarized/blob/master/LICENSE) |
+| Gruvbox Dark | [gruvbox](https://github.com/morhetz/gruvbox) | Pavel Pertsev (morhetz) | MIT/X11 |
+| Dracula | [Dracula](https://draculatheme.com/) | Dracula Theme, created by Zeno Rocha | [MIT](https://github.com/dracula/dracula-theme/blob/main/LICENSE) |
+| Catppuccin Frappé, Macchiato, Mocha, Latte | [Catppuccin](https://catppuccin.com/): its [palette](https://github.com/catppuccin/palette) (v1.8.0) and [style guide](https://github.com/catppuccin/catppuccin/blob/main/docs/style-guide.md) | Catppuccin | [MIT](https://github.com/catppuccin/catppuccin/blob/main/LICENSE) |
+
+The terminal schemes take their sixteen ANSI colors from each project's own
+terminal definition: Solarized's `solarized.xresources`,
+[gruvbox-contrib](https://github.com/morhetz/gruvbox-contrib)'s
+`gruvbox-dark.xresources`, Dracula's
+[xresources](https://github.com/dracula/xresources) and the `ansiColors`
+table of the Catppuccin palette; each scheme's mapping is
+documented beside its constructor in
+[`rulogman-term`'s theme module](crates/rulogman-term/src/theme.rs). How the
+interface palettes map onto their slots is documented in rugpui's
+[theming guide](https://github.com/xcomart/rugpui/blob/main/docs/theming.md#where-the-built-in-palettes-come-from).
 
 ## Limitations
 
@@ -509,9 +491,15 @@ contribution guide.
 See the [contribution guide](CONTRIBUTING.md) for development setup, tests,
 project structure and the workflow for submitting changes.
 
+## Privacy
+
+rulogman collects no information: no telemetry, no usage statistics and no
+crash reports. It connects only to the SSH servers you configure and to GitHub
+to check for updates. Settings and profiles stay on your computer and passwords
+in the operating system's credential store. See the [privacy policy](PRIVACY.md).
+
 ## License
 
-MIT — see [LICENSE](LICENSE). The vendored gpui crates are no longer carried
-here; they keep their own Apache-2.0 notices in `rugpui`, under
-`rugpui/vendor/gpui/`, `rugpui/vendor/gpui_linux/`, `rugpui/vendor/gpui_macos/` and
-`rugpui/vendor/gpui_windows/`.
+MIT — see [LICENSE](LICENSE). The gpui crates `rugpui` vendors keep their
+upstream licenses, and every third-party component keeps its own; see
+[Third-party licenses](docs/third-party-licenses.md).

@@ -382,6 +382,14 @@ const ID_SOLARIZED_LIGHT: &str = "solarized-light";
 const ID_GRUVBOX_DARK: &str = "gruvbox-dark";
 /// Id of the Dracula scheme.
 const ID_DRACULA: &str = "dracula";
+/// Id of the Catppuccin Frappé scheme.
+const ID_CATPPUCCIN_FRAPPE: &str = "catppuccin-frappe";
+/// Id of the Catppuccin Macchiato scheme.
+const ID_CATPPUCCIN_MACCHIATO: &str = "catppuccin-macchiato";
+/// Id of the Catppuccin Mocha scheme.
+const ID_CATPPUCCIN_MOCHA: &str = "catppuccin-mocha";
+/// Id of the Catppuccin Latte scheme.
+const ID_CATPPUCCIN_LATTE: &str = "catppuccin-latte";
 
 /// What [`ID_ONE_DARK`] was called before the schemes had ids.
 const LEGACY_ID_DARK: &str = "dark";
@@ -389,7 +397,10 @@ const LEGACY_ID_DARK: &str = "dark";
 const LEGACY_ID_LIGHT: &str = "light";
 
 /// Every built-in scheme, in the order they should be presented.
-const BUILTIN_SCHEMES: [SchemeInfo; 6] = [
+///
+/// The ids and the order are those of rugpui's built-in interface themes, so
+/// picking one of those in the settings finds the scheme of the same name.
+const BUILTIN_SCHEMES: [SchemeInfo; 10] = [
     SchemeInfo {
         id: ID_ONE_DARK,
         name: "One Dark",
@@ -419,6 +430,26 @@ const BUILTIN_SCHEMES: [SchemeInfo; 6] = [
         id: ID_DRACULA,
         name: "Dracula",
         dark: true,
+    },
+    SchemeInfo {
+        id: ID_CATPPUCCIN_FRAPPE,
+        name: "Catppuccin Frappé",
+        dark: true,
+    },
+    SchemeInfo {
+        id: ID_CATPPUCCIN_MACCHIATO,
+        name: "Catppuccin Macchiato",
+        dark: true,
+    },
+    SchemeInfo {
+        id: ID_CATPPUCCIN_MOCHA,
+        name: "Catppuccin Mocha",
+        dark: true,
+    },
+    SchemeInfo {
+        id: ID_CATPPUCCIN_LATTE,
+        name: "Catppuccin Latte",
+        dark: false,
     },
 ];
 
@@ -618,6 +649,152 @@ impl TerminalTheme {
         }
     }
 
+    /// Catppuccin Frappé, the lightest of Catppuccin's three dark flavors.
+    ///
+    /// Every color comes from the Catppuccin
+    /// [palette](https://github.com/catppuccin/palette) (v1.8.0), whose
+    /// `ansiColors` table is the terminal layout of its
+    /// [style guide](https://github.com/catppuccin/catppuccin/blob/main/docs/style-guide.md):
+    /// `surface1`/`surface2` for black and bright black, `subtext0`/`subtext1`
+    /// for white and bright white, pink in the magenta slot and teal in the
+    /// cyan one. The six bright accents are not palette colors but the ones the
+    /// guide derives from them (a step darker and more saturated, hue turned by
+    /// two degrees), taken here as the palette publishes them.
+    ///
+    /// Foreground `text`, background `base`, a `rosewater` cursor, and the
+    /// guide's selection — `overlay2` at a quarter — composited onto `base`,
+    /// since a scheme's colors are opaque. That is also the selection of the
+    /// Catppuccin interface and editor themes, so a selection reads the same
+    /// in a terminal pane as in the chrome around it.
+    pub fn catppuccin_frappe() -> Self {
+        Self {
+            foreground: Rgb::from_u32(0xc6d0f5), // text
+            background: Rgb::from_u32(0x303446), // base
+            cursor: Rgb::from_u32(0xf2d5cf),     // rosewater
+            selection: Rgb::from_u32(0x494e63),  // overlay2 at 25% over base
+            ansi: [
+                // Normal.
+                Rgb::from_u32(0x51576d), // black   -> surface1
+                Rgb::from_u32(0xe78284), // red     -> red
+                Rgb::from_u32(0xa6d189), // green   -> green
+                Rgb::from_u32(0xe5c890), // yellow  -> yellow
+                Rgb::from_u32(0x8caaee), // blue    -> blue
+                Rgb::from_u32(0xf4b8e4), // magenta -> pink
+                Rgb::from_u32(0x81c8be), // cyan    -> teal
+                Rgb::from_u32(0xa5adce), // white   -> subtext0
+                // Bright.
+                Rgb::from_u32(0x626880), // bright black   -> surface2
+                Rgb::from_u32(0xe67172), // bright red
+                Rgb::from_u32(0x8ec772), // bright green
+                Rgb::from_u32(0xd9ba73), // bright yellow
+                Rgb::from_u32(0x7b9ef0), // bright blue
+                Rgb::from_u32(0xf2a4db), // bright magenta
+                Rgb::from_u32(0x5abfb5), // bright cyan
+                Rgb::from_u32(0xb5bfe2), // bright white   -> subtext1
+            ],
+        }
+    }
+
+    /// Catppuccin Macchiato, the middle dark flavor: the layout of
+    /// [`TerminalTheme::catppuccin_frappe`], read from the Macchiato palette.
+    pub fn catppuccin_macchiato() -> Self {
+        Self {
+            foreground: Rgb::from_u32(0xcad3f5), // text
+            background: Rgb::from_u32(0x24273a), // base
+            cursor: Rgb::from_u32(0xf4dbd6),     // rosewater
+            selection: Rgb::from_u32(0x404459),  // overlay2 at 25% over base
+            ansi: [
+                // Normal.
+                Rgb::from_u32(0x494d64), // black   -> surface1
+                Rgb::from_u32(0xed8796), // red     -> red
+                Rgb::from_u32(0xa6da95), // green   -> green
+                Rgb::from_u32(0xeed49f), // yellow  -> yellow
+                Rgb::from_u32(0x8aadf4), // blue    -> blue
+                Rgb::from_u32(0xf5bde6), // magenta -> pink
+                Rgb::from_u32(0x8bd5ca), // cyan    -> teal
+                Rgb::from_u32(0xa5adcb), // white   -> subtext0
+                // Bright.
+                Rgb::from_u32(0x5b6078), // bright black   -> surface2
+                Rgb::from_u32(0xec7486), // bright red
+                Rgb::from_u32(0x8ccf7f), // bright green
+                Rgb::from_u32(0xe1c682), // bright yellow
+                Rgb::from_u32(0x78a1f6), // bright blue
+                Rgb::from_u32(0xf2a9dd), // bright magenta
+                Rgb::from_u32(0x63cbc0), // bright cyan
+                Rgb::from_u32(0xb8c0e0), // bright white   -> subtext1
+            ],
+        }
+    }
+
+    /// Catppuccin Mocha, the darkest flavor: the layout of
+    /// [`TerminalTheme::catppuccin_frappe`], read from the Mocha palette.
+    pub fn catppuccin_mocha() -> Self {
+        Self {
+            foreground: Rgb::from_u32(0xcdd6f4), // text
+            background: Rgb::from_u32(0x1e1e2e), // base
+            cursor: Rgb::from_u32(0xf5e0dc),     // rosewater
+            selection: Rgb::from_u32(0x3b3d4f),  // overlay2 at 25% over base
+            ansi: [
+                // Normal.
+                Rgb::from_u32(0x45475a), // black   -> surface1
+                Rgb::from_u32(0xf38ba8), // red     -> red
+                Rgb::from_u32(0xa6e3a1), // green   -> green
+                Rgb::from_u32(0xf9e2af), // yellow  -> yellow
+                Rgb::from_u32(0x89b4fa), // blue    -> blue
+                Rgb::from_u32(0xf5c2e7), // magenta -> pink
+                Rgb::from_u32(0x94e2d5), // cyan    -> teal
+                Rgb::from_u32(0xa6adc8), // white   -> subtext0
+                // Bright.
+                Rgb::from_u32(0x585b70), // bright black   -> surface2
+                Rgb::from_u32(0xf37799), // bright red
+                Rgb::from_u32(0x89d88b), // bright green
+                Rgb::from_u32(0xebd391), // bright yellow
+                Rgb::from_u32(0x74a8fc), // bright blue
+                Rgb::from_u32(0xf2aede), // bright magenta
+                Rgb::from_u32(0x6bd7ca), // bright cyan
+                Rgb::from_u32(0xbac2de), // bright white   -> subtext1
+            ],
+        }
+    }
+
+    /// Catppuccin Latte, the one light flavor.
+    ///
+    /// The layout of [`TerminalTheme::catppuccin_frappe`] read from the light
+    /// end, where the guide swaps the two ramps: black and bright black are
+    /// `subtext1` and `subtext0`, white and bright white `surface2` and
+    /// `surface1`. One color departs from it. Latte's `rosewater` stands at
+    /// 2.3:1 on `base`, too faint for the caret the file editor draws in this
+    /// color, so the cursor is `rosewater` darkened in lightness alone until it
+    /// reaches 3:1 — the same caret as the Catppuccin Latte editor theme.
+    pub fn catppuccin_latte() -> Self {
+        Self {
+            foreground: Rgb::from_u32(0x4c4f69), // text
+            background: Rgb::from_u32(0xeff1f5), // base
+            cursor: Rgb::from_u32(0xd46e58),     // rosewater, darkened
+            selection: Rgb::from_u32(0xd2d4dc),  // overlay2 at 25% over base
+            ansi: [
+                // Normal.
+                Rgb::from_u32(0x5c5f77), // black   -> subtext1
+                Rgb::from_u32(0xd20f39), // red     -> red
+                Rgb::from_u32(0x40a02b), // green   -> green
+                Rgb::from_u32(0xdf8e1d), // yellow  -> yellow
+                Rgb::from_u32(0x1e66f5), // blue    -> blue
+                Rgb::from_u32(0xea76cb), // magenta -> pink
+                Rgb::from_u32(0x179299), // cyan    -> teal
+                Rgb::from_u32(0xacb0be), // white   -> surface2
+                // Bright.
+                Rgb::from_u32(0x6c6f85), // bright black   -> subtext0
+                Rgb::from_u32(0xde293e), // bright red
+                Rgb::from_u32(0x49af3d), // bright green
+                Rgb::from_u32(0xeea02d), // bright yellow
+                Rgb::from_u32(0x456eff), // bright blue
+                Rgb::from_u32(0xfe85d8), // bright magenta
+                Rgb::from_u32(0x2d9fa8), // bright cyan
+                Rgb::from_u32(0xbcc0cc), // bright white   -> surface1
+            ],
+        }
+    }
+
     /// All built-in schemes, in presentation order.
     pub fn builtin() -> &'static [SchemeInfo] {
         &BUILTIN_SCHEMES
@@ -679,6 +856,14 @@ impl TerminalTheme {
             Some(Self::gruvbox_dark())
         } else if id.eq_ignore_ascii_case(ID_DRACULA) {
             Some(Self::dracula())
+        } else if id.eq_ignore_ascii_case(ID_CATPPUCCIN_FRAPPE) {
+            Some(Self::catppuccin_frappe())
+        } else if id.eq_ignore_ascii_case(ID_CATPPUCCIN_MACCHIATO) {
+            Some(Self::catppuccin_macchiato())
+        } else if id.eq_ignore_ascii_case(ID_CATPPUCCIN_MOCHA) {
+            Some(Self::catppuccin_mocha())
+        } else if id.eq_ignore_ascii_case(ID_CATPPUCCIN_LATTE) {
+            Some(Self::catppuccin_latte())
         } else {
             custom_schemes()
                 .read()
@@ -952,7 +1137,7 @@ mod tests {
     #[test]
     fn builtin_lists_every_scheme_exactly_once() {
         let schemes = TerminalTheme::builtin();
-        assert_eq!(schemes.len(), 6);
+        assert_eq!(schemes.len(), 10);
 
         let mut ids: Vec<&str> = schemes.iter().map(|scheme| scheme.id).collect();
         ids.sort_unstable();
@@ -979,7 +1164,7 @@ mod tests {
     }
 
     #[test]
-    fn by_name_knows_all_six_schemes() {
+    fn by_name_knows_all_ten_schemes() {
         for id in [
             "one-dark",
             "one-light",
@@ -987,6 +1172,10 @@ mod tests {
             "solarized-light",
             "gruvbox-dark",
             "dracula",
+            "catppuccin-frappe",
+            "catppuccin-macchiato",
+            "catppuccin-mocha",
+            "catppuccin-latte",
         ] {
             assert!(TerminalTheme::by_name(id).is_some(), "missing scheme {id}");
         }
@@ -1085,6 +1274,30 @@ mod tests {
             TerminalTheme::gruvbox_dark().foreground,
             Rgb::from_u32(0xebdbb2)
         );
+    }
+
+    /// Spot checks against the published Catppuccin palette: the page and the
+    /// text of each flavor, and one generated bright accent, which is the part
+    /// most easily copied from the wrong table.
+    #[test]
+    fn catppuccin_takes_the_published_palette() {
+        for (theme, base, text) in [
+            (TerminalTheme::catppuccin_frappe(), 0x303446, 0xc6d0f5),
+            (TerminalTheme::catppuccin_macchiato(), 0x24273a, 0xcad3f5),
+            (TerminalTheme::catppuccin_mocha(), 0x1e1e2e, 0xcdd6f4),
+            (TerminalTheme::catppuccin_latte(), 0xeff1f5, 0x4c4f69),
+        ] {
+            assert_eq!(theme.background, Rgb::from_u32(base));
+            assert_eq!(theme.foreground, Rgb::from_u32(text));
+        }
+        // Mocha's bright red is generated from its red, not equal to it.
+        let mocha = TerminalTheme::catppuccin_mocha();
+        assert_eq!(mocha.ansi[1], Rgb::from_u32(0xf38ba8));
+        assert_eq!(mocha.ansi[9], Rgb::from_u32(0xf37799));
+        // Latte swaps the black and white ramps: black is a dark tone there.
+        let latte = TerminalTheme::catppuccin_latte();
+        assert_eq!(latte.ansi[0], Rgb::from_u32(0x5c5f77));
+        assert_eq!(latte.ansi[15], Rgb::from_u32(0xbcc0cc));
     }
 
     #[test]

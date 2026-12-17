@@ -151,55 +151,48 @@ impl Workspace {
                             .child(div().flex_1().min_w_0().child(action))
                     }))
             });
-        // Shrinks below its cap in a short window, so the buttons under it
-        // stay inside the dialog and the sheet scrolls instead.
-        let body = div()
+        let footer = div()
             .flex()
-            .flex_col()
-            .min_h_0()
-            .gap(px(12.))
+            .flex_row()
+            .justify_end()
+            .gap(px(8.))
             .child(
-                div()
-                    .relative()
-                    .flex()
-                    .flex_col()
-                    .min_h_0()
-                    .child(
-                        div()
-                            .id("shortcut-sheet")
-                            .track_scroll(&self.shortcuts_scroll)
-                            .flex()
-                            .flex_col()
-                            .min_h_0()
-                            .max_h(rugpui::scaled(SHEET_MAX_HEIGHT, cx))
-                            .overflow_y_scroll()
-                            .restrict_scroll_to_axis()
-                            .children(groups),
-                    )
-                    .with_scrollbar("shortcut-sheet-scrollbar", &self.shortcuts_scroll),
+                Button::new("shortcut-sheet-guide", ts!("menu.user_guide"))
+                    .variant(ButtonVariant::Secondary)
+                    .on_click(cx.listener(|workspace, _: &ClickEvent, _window, cx| {
+                        workspace.open_user_guide(cx);
+                    })),
             )
             .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .justify_end()
-                    .gap(px(8.))
-                    .child(
-                        Button::new("shortcut-sheet-guide", ts!("menu.user_guide"))
-                            .variant(ButtonVariant::Secondary)
-                            .on_click(cx.listener(|workspace, _: &ClickEvent, _window, cx| {
-                                workspace.open_user_guide(cx);
-                            })),
-                    )
-                    .child(
-                        Button::new("shortcut-sheet-close", ts!("common.close"))
-                            .variant(ButtonVariant::Primary)
-                            .focus_handle(&self.question_focus)
-                            .on_click(cx.listener(|workspace, _: &ClickEvent, window, cx| {
-                                workspace.close_shortcuts(window, cx);
-                            })),
-                    ),
+                Button::new("shortcut-sheet-close", ts!("common.close"))
+                    .variant(ButtonVariant::Primary)
+                    .focus_handle(&self.question_focus)
+                    .on_click(cx.listener(|workspace, _: &ClickEvent, window, cx| {
+                        workspace.close_shortcuts(window, cx);
+                    })),
             );
+        // Shrinks below its cap in a short window, so the buttons under it
+        // stay inside the dialog and the sheet scrolls instead.
+        let body = div().flex().flex_col().min_h_0().gap(px(12.)).child(
+            div()
+                .relative()
+                .flex()
+                .flex_col()
+                .min_h_0()
+                .child(
+                    div()
+                        .id("shortcut-sheet")
+                        .track_scroll(&self.shortcuts_scroll)
+                        .flex()
+                        .flex_col()
+                        .min_h_0()
+                        .max_h(rugpui::scaled(SHEET_MAX_HEIGHT, cx))
+                        .overflow_y_scroll()
+                        .restrict_scroll_to_axis()
+                        .children(groups),
+                )
+                .with_scrollbar("shortcut-sheet-scrollbar", &self.shortcuts_scroll),
+        );
         Some(
             div()
                 .absolute()
@@ -214,6 +207,7 @@ impl Workspace {
                             this.update(cx, |workspace, cx| workspace.close_shortcuts(window, cx));
                         },
                     )
+                    .footer(footer)
                     .initial_focus(&self.question_focus)
                     .escape_dismisses(true),
                 )

@@ -783,8 +783,10 @@ jobs:
           # and refuses a different number of them. So the first release with
           # an arm64 build adds that installer itself, a step further on, and
           # every later one hands wingetcreate both URLs. The newest published
-          # version says which case this is.
+          # version says which case this is. Its manifest is also the shape a
+          # later step puts the dependencies back into.
           latest=$(grep -E '^[0-9]' <<<"$published" | sort -V | tail -n 1)
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
           if gh api "repos/microsoft/winget-pkgs/contents/manifests/x/Xcomart/Rulogman/$latest/$id.installer.yaml" \
               -H 'Accept: application/vnd.github.raw' | grep -qE '^[[:space:]-]*Architecture:[[:space:]]*arm64'; then
             echo "arm64=listed" >> "$GITHUB_OUTPUT"
@@ -792,7 +794,7 @@ jobs:
 
           echo "submit=true" >> "$GITHUB_OUTPUT"
 
-      # The manifests are written here and submitted two steps further on,
+      # The manifests are written here and submitted a few steps further on,
       # rather than in one `wingetcreate update --submit`, because of
       # ReleaseNotes. wingetcreate copies the published version's manifests
       # and clears what belongs to one release (ReleaseNotes, ReleaseNotesUrl,
@@ -914,6 +916,117 @@ jobs:
           ' "$manifest" > "$manifest.new"
           mv -f "$manifest.new" "$manifest"
           sed -n '/^Installers:/,/^ManifestType:/p' "$manifest"
+
+      # wingetcreate keeps a field at the root of the installer manifest only
+      # while every installer agrees on it. Handed both URLs, it meets the x64
+      # VC++ runtime dependency at the root and the arm64 one on the arm64
+      # installer, and moves the root one down onto the x64 installer. The
+      # manifest means the same, but winget-pkgs' validator compares the root
+      # fields with the published version's: rulogman 0.6.8's pull request
+      # was labeled Manifest-Metadata-Consistency ("Missing property
+      # Dependencies") until the block was moved back by hand. So the
+      # published version's root Dependencies go back in before the root
+      # field they come before there (before Installers if that field is
+      # gone), and an installer's copy of the same block, lines and
+      # indentation alike, is dropped. Nothing changes when the root still
+      # has Dependencies or the published version has none at the root.
+      - name: Keep the dependencies where the published version has them
+        if: steps.check.outputs.submit == 'true' && steps.check.outputs.latest != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LATEST: ${{ steps.check.outputs.latest }}
+        run: |
+          set -euo pipefail
+          id=Xcomart.Rulogman
+          manifest=$(find "$RUNNER_TEMP/winget" -name "$id.installer.yaml")
+          test -f "$manifest"
+          published="$RUNNER_TEMP/published.installer.yaml"
+          gh api "repos/microsoft/winget-pkgs/contents/manifests/x/Xcomart/Rulogman/$LATEST/$id.installer.yaml" \
+            -H 'Accept: application/vnd.github.raw' > "$published"
+
+          # The published file first, for its root Dependencies block and the
+          # root field after it; then the new manifest, held whole and written
+          # out at the end in its own line endings.
+          awk '
+            FNR == 1 { file++ }
+            { eol = sub(/\r$/, "") ? "\r\n" : "\n" }
+            file == 1 {
+              if (/^[A-Za-z]/) {
+                if (inblock) { after = $0; sub(/:.*/, "", after); inblock = 0 }
+                if (/^Dependencies:/) inblock = 1
+              }
+              if (inblock) block[n++] = $0
+              next
+            }
+            { line[++lines] = $0; nl = eol }
+            /^Dependencies:/ { has = 1 }
+            END {
+              if (n && !has) {
+                for (i = 1; i <= lines; i++) {
+                  for (k = 0; k < n && line[i + k] == "  " block[k]; k++) ;
+                  if (k < n || line[i + n] ~ /^   /) continue
+                  for (k = 0; k < n; k++) drop[i + k] = 1
+                  i += n - 1
+                }
+                for (i = 1; i <= lines; i++) {
+                  key = line[i]; sub(/:.*/, "", key)
+                  if (line[i] ~ /^[A-Za-z]/ && (key == after || key == "Installers") && !put) {
+                    for (k = 0; k < n; k++) printf "%s%s", block[k], nl
+                    put = 1
+                  }
+                  if (!drop[i]) printf "%s%s", line[i], nl
+                }
+                if (!put) exit 1
+                exit 0
+              }
+              for (i = 1; i <= lines; i++) printf "%s%s", line[i], nl
+            }
+          ' "$published" "$manifest" > "$manifest.new"
+          mv -f "$manifest.new" "$manifest"
+          sed -n '/^\(Dependencies\|ProductCode\|Installers\):/,/^ManifestType:/p' "$manifest"
+
+      # Windows Package Manager policy 1.5.1 asks for a privacy policy, and
+      # winget-pkgs' moderators held rudbgen's first package (pull request
+      # 462040) until its manifest linked one. wingetcreate copies the locale
+      # fields of the published version, and the versions published before
+      # PRIVACY.md existed have no PrivacyUrl, so it never adds one on its
+      # own. The line goes in right after PublisherSupportUrl, where the
+      # schema lists it, in the file's own line endings, and only when the
+      # file has none yet: once a published version carries the URL,
+      # wingetcreate copies it over and nothing is added a second time. The
+      # validator objects to a field that went missing, not to a new one. A
+      # locale file without PublisherSupportUrl fails the step rather than
+      # going out without the URL.
+      - name: Add the privacy policy to the manifest
+        if: steps.check.outputs.submit == 'true'
+        shell: bash
+        env:
+          PRIVACY_URL: https://github.com/xcomart/rulogman/blob/main/PRIVACY.md
+        run: |
+          set -euo pipefail
+          id=Xcomart.Rulogman
+          locale=$(find "$RUNNER_TEMP/winget" -name "$id.locale.en-US.yaml")
+          test -f "$locale"
+          name=$(basename "$locale")
+          if grep -q '^PrivacyUrl:' "$locale"; then
+            echo "$name already has a PrivacyUrl; leaving it as it is"
+          else
+            # In the file's own line endings, right after PublisherSupportUrl.
+            # The END rule fails the step when that line is not there, rather
+            # than submitting a manifest without the URL.
+            if ! awk '
+              BEGIN { url = ENVIRON["PRIVACY_URL"] }
+              { eol = sub(/\r$/, "") ? "\r\n" : "\n"; printf "%s%s", $0, eol }
+              /^PublisherSupportUrl:/ && !done { printf "PrivacyUrl: %s%s", url, eol; done = 1 }
+              END { if (!done) exit 1 }
+            ' "$locale" > "$locale.new"; then
+              echo "::error title=winget::$name has no PublisherSupportUrl line to put the PrivacyUrl after"
+              exit 1
+            fi
+            mv -f "$locale.new" "$locale"
+          fi
+          grep -E '^(PublisherSupportUrl|PrivacyUrl):' "$locale"
 
       - name: Add the release notes to the manifest
         if: steps.check.outputs.submit == 'true'

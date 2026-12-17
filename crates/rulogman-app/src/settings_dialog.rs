@@ -3129,7 +3129,6 @@ impl SettingsDialog {
                     )
                     .children(body_bar.render(theme)),
             )
-            .child(self.render_footer(cx))
     }
 
     /// The message strip and the action buttons.
@@ -3234,11 +3233,12 @@ impl Render for SettingsDialog {
         // controls that are actually on screen; see [`rugpui_shell::theme_editor`].
         // The form is not even built in that case — it would be built afresh on
         // every keystroke in the editor and thrown away again.
-        let (title, body) = match self.editor.clone() {
-            Some(editor) => (editor.read(cx).title(cx), editor.into_any_element()),
+        let (title, body, footer) = match self.editor.clone() {
+            Some(editor) => (editor.read(cx).title(cx), editor.into_any_element(), None),
             None => (
                 ts!("settings.title"),
                 self.render_form(body_bar, &theme, cx).into_any_element(),
+                Some(self.render_footer(cx)),
             ),
         };
 
@@ -3306,6 +3306,7 @@ impl Render for SettingsDialog {
                     body,
                     on_dismiss,
                 )
+                .when_some(footer, |dialog, footer| dialog.footer(footer))
                 .dismiss_guard(dismiss_guard),
             )
             .children(self.render_discard_confirm(cx))

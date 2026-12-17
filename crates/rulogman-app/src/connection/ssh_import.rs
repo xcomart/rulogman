@@ -353,15 +353,12 @@ impl ConnectionDialog {
                 .child(text)
         };
 
-        let mut body = div()
-            .flex()
-            .flex_col()
-            .min_h_0()
-            .gap(px(10.))
-            .child(muted(ts!(
-                "connection.ssh_import.source",
-                path = import.path.display().to_string()
-            )));
+        // Its own height: in a short window the modal scrolls it whole.
+        // Squeezed instead, what did not fit would be cut off, not scrolled to.
+        let mut body = div().flex().flex_col().gap(px(10.)).child(muted(ts!(
+            "connection.ssh_import.source",
+            path = import.path.display().to_string()
+        )));
 
         let checked = self.import_checked_count();
         let close = Button::new("connection-ssh-import-cancel", ts!("common.cancel"))
@@ -373,48 +370,44 @@ impl ConnectionDialog {
                 }
             });
 
+        // The buttons sit under the body, outside its scroll area.
+        let footer;
         if let Some(error) = &import.error {
-            body = body
-                .child(
-                    div()
-                        .text_size(TextSize::Body.size(cx))
-                        .text_color(theme.text)
-                        .child(error.clone()),
-                )
-                .child(
-                    div().flex().flex_row().justify_end().child(
-                        Button::new("connection-ssh-import-close", ts!("common.close"))
-                            .variant(ButtonVariant::Primary)
-                            .focus_handle(&import.focus)
-                            .on_click({
-                                let this = this.clone();
-                                move |_, _window, cx| {
-                                    this.update(cx, |dialog, cx| dialog.close_ssh_import(cx));
-                                }
-                            }),
-                    ),
-                );
+            body = body.child(
+                div()
+                    .text_size(TextSize::Body.size(cx))
+                    .text_color(theme.text)
+                    .child(error.clone()),
+            );
+            footer = div().flex().flex_row().justify_end().child(
+                Button::new("connection-ssh-import-close", ts!("common.close"))
+                    .variant(ButtonVariant::Primary)
+                    .focus_handle(&import.focus)
+                    .on_click({
+                        let this = this.clone();
+                        move |_, _window, cx| {
+                            this.update(cx, |dialog, cx| dialog.close_ssh_import(cx));
+                        }
+                    }),
+            );
         } else if import.rows.is_empty() {
-            body = body
-                .child(
-                    div()
-                        .text_size(TextSize::Body.size(cx))
-                        .text_color(theme.text)
-                        .child(ts!("connection.ssh_import.empty")),
-                )
-                .child(
-                    div().flex().flex_row().justify_end().child(
-                        Button::new("connection-ssh-import-close", ts!("common.close"))
-                            .variant(ButtonVariant::Primary)
-                            .focus_handle(&import.focus)
-                            .on_click({
-                                let this = this.clone();
-                                move |_, _window, cx| {
-                                    this.update(cx, |dialog, cx| dialog.close_ssh_import(cx));
-                                }
-                            }),
-                    ),
-                );
+            body = body.child(
+                div()
+                    .text_size(TextSize::Body.size(cx))
+                    .text_color(theme.text)
+                    .child(ts!("connection.ssh_import.empty")),
+            );
+            footer = div().flex().flex_row().justify_end().child(
+                Button::new("connection-ssh-import-close", ts!("common.close"))
+                    .variant(ButtonVariant::Primary)
+                    .focus_handle(&import.focus)
+                    .on_click({
+                        let this = this.clone();
+                        move |_, _window, cx| {
+                            this.update(cx, |dialog, cx| dialog.close_ssh_import(cx));
+                        }
+                    }),
+            );
         } else {
             let rows = import.rows.iter().enumerate().map(|(index, row)| {
                 let profile = &row.host.profile;
@@ -514,43 +507,41 @@ impl ConnectionDialog {
             body = body
                 .child(list)
                 .children(general)
-                .child(muted(ts!("connection.ssh_import.secrets")))
+                .child(muted(ts!("connection.ssh_import.secrets")));
+            footer = div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(8.))
+                .child(select(
+                    "connection-ssh-import-all",
+                    ts!("connection.ssh_import.select_all"),
+                    true,
+                    0,
+                ))
+                .child(select(
+                    "connection-ssh-import-none",
+                    ts!("connection.ssh_import.select_none"),
+                    false,
+                    1,
+                ))
+                .child(div().flex_1())
+                .child(close.tab_index(TAB_IMPORT + 1002))
                 .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .gap(px(8.))
-                        .child(select(
-                            "connection-ssh-import-all",
-                            ts!("connection.ssh_import.select_all"),
-                            true,
-                            0,
-                        ))
-                        .child(select(
-                            "connection-ssh-import-none",
-                            ts!("connection.ssh_import.select_none"),
-                            false,
-                            1,
-                        ))
-                        .child(div().flex_1())
-                        .child(close.tab_index(TAB_IMPORT + 1002))
-                        .child(
-                            Button::new(
-                                "connection-ssh-import-confirm",
-                                ts!("connection.ssh_import.import", count = checked),
-                            )
-                            .variant(ButtonVariant::Primary)
-                            .disabled(checked == 0)
-                            .tab_index(TAB_IMPORT + 1003)
-                            .focus_handle(&import.focus)
-                            .on_click({
-                                let this = this.clone();
-                                move |_, _window, cx| {
-                                    this.update(cx, |dialog, cx| dialog.confirm_ssh_import(cx));
-                                }
-                            }),
-                        ),
+                    Button::new(
+                        "connection-ssh-import-confirm",
+                        ts!("connection.ssh_import.import", count = checked),
+                    )
+                    .variant(ButtonVariant::Primary)
+                    .disabled(checked == 0)
+                    .tab_index(TAB_IMPORT + 1003)
+                    .focus_handle(&import.focus)
+                    .on_click({
+                        let this = this.clone();
+                        move |_, _window, cx| {
+                            this.update(cx, |dialog, cx| dialog.confirm_ssh_import(cx));
+                        }
+                    }),
                 );
         }
 
@@ -569,6 +560,7 @@ impl ConnectionDialog {
                             dismiss.update(cx, |dialog, cx| dialog.close_ssh_import(cx));
                         },
                     )
+                    .footer(footer)
                     .initial_focus(&import.focus)
                     .escape_dismisses(true),
                 )

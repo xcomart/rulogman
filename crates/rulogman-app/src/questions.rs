@@ -77,28 +77,22 @@ pub(crate) fn question(
             button
         }
     };
-    let body = div()
+    let body = div().flex().flex_col().gap(px(16.)).child(
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(6.))
+            .text_size(TextSize::Body.size(cx))
+            .text_color(theme.text)
+            .children(lines.into_iter().map(|line| div().child(line))),
+    );
+    let footer = div()
         .flex()
-        .flex_col()
-        .gap(px(16.))
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(6.))
-                .text_size(TextSize::Body.size(cx))
-                .text_color(theme.text)
-                .children(lines.into_iter().map(|line| div().child(line))),
-        )
-        .child(
-            div()
-                .flex()
-                .flex_row()
-                .justify_end()
-                .gap(px(8.))
-                .child(button(0, first, !safe_is_last))
-                .child(button(1, last, safe_is_last)),
-        );
+        .flex_row()
+        .justify_end()
+        .gap(px(8.))
+        .child(button(0, first, !safe_is_last))
+        .child(button(1, last, safe_is_last));
     div()
         .absolute()
         .inset_0()
@@ -110,6 +104,7 @@ pub(crate) fn question(
                 body,
                 move |window, cx| safe(window, cx),
             )
+            .footer(footer)
             .initial_focus(focus)
             .escape_dismisses(true),
         )

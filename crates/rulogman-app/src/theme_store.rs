@@ -1,6 +1,6 @@
 //! The user's own UI themes and terminal color schemes, as files.
 //!
-//! rulogman ships six themes and six schemes; anything beyond that comes from a
+//! rulogman ships ten themes and ten schemes; anything beyond that comes from a
 //! `*.json` file dropped into [`rulogman_core::ui_themes_dir`] or
 //! [`rulogman_core::schemes_dir`]. Each file's stem is the id the theme or scheme
 //! is selected by, so `~/.config/rulogman/schemes/tokyo-night.json` is the scheme

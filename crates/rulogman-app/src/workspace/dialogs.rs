@@ -190,6 +190,25 @@ impl Workspace {
                 }
             }));
 
+        let footer = div()
+            .flex()
+            .flex_row()
+            .justify_end()
+            .gap(px(8.))
+            .child(
+                Button::new("header-color-cancel", ts!("common.cancel"))
+                    .variant(ButtonVariant::Secondary)
+                    .on_click(cx.listener(|workspace, _: &ClickEvent, window, cx| {
+                        workspace.close_color_prompt(window, cx);
+                    })),
+            )
+            .child(
+                Button::new("header-color-confirm", ts!("common.ok"))
+                    .variant(ButtonVariant::Primary)
+                    .on_click(cx.listener(|workspace, _: &ClickEvent, window, cx| {
+                        workspace.submit_color_prompt(window, cx);
+                    })),
+            );
         let body = div()
             .flex()
             .flex_col()
@@ -200,28 +219,7 @@ impl Workspace {
                     .text_color(theme.text)
                     .child(ts!("tab.header_color_custom_hint")),
             )
-            .child(picker)
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .justify_end()
-                    .gap(px(8.))
-                    .child(
-                        Button::new("header-color-cancel", ts!("common.cancel"))
-                            .variant(ButtonVariant::Secondary)
-                            .on_click(cx.listener(|workspace, _: &ClickEvent, window, cx| {
-                                workspace.close_color_prompt(window, cx);
-                            })),
-                    )
-                    .child(
-                        Button::new("header-color-confirm", ts!("common.ok"))
-                            .variant(ButtonVariant::Primary)
-                            .on_click(cx.listener(|workspace, _: &ClickEvent, window, cx| {
-                                workspace.submit_color_prompt(window, cx);
-                            })),
-                    ),
-            );
+            .child(picker);
 
         Some(
             div()
@@ -242,6 +240,7 @@ impl Workspace {
                             }
                         },
                     )
+                    .footer(footer)
                     // `Enter` paints, as OK does; `Escape` changes nothing.
                     .autofocus(true)
                     .escape_dismisses(true)
@@ -652,54 +651,48 @@ impl Workspace {
 
         let theme = theme(cx);
         let this = cx.entity();
-        let body = div()
+        let footer = div()
             .flex()
-            .flex_col()
-            .gap(px(16.))
+            .flex_row()
+            .justify_end()
+            .gap(px(8.))
             .child(
-                div()
-                    .text_size(TextSize::Body.size(cx))
-                    .text_color(theme.text)
-                    .child(ts!("editor.close_unsaved", name = name.to_string())),
+                Button::new("editor-close-cancel", ts!("editor.close_cancel"))
+                    .variant(ButtonVariant::Secondary)
+                    .on_click(cx.listener(|workspace, _: &ClickEvent, window, cx| {
+                        workspace.cancel_close_editor(cx);
+                        // Straight back into the file the question was
+                        // about, which is where the caret already was.
+                        workspace.focus_active(window, cx);
+                    })),
             )
             .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .justify_end()
-                    .gap(px(8.))
-                    .child(
-                        Button::new("editor-close-cancel", ts!("editor.close_cancel"))
-                            .variant(ButtonVariant::Secondary)
-                            .on_click(cx.listener(|workspace, _: &ClickEvent, window, cx| {
-                                workspace.cancel_close_editor(cx);
-                                // Straight back into the file the question was
-                                // about, which is where the caret already was.
-                                workspace.focus_active(window, cx);
-                            })),
-                    )
-                    .child(
-                        Button::new("editor-close-discard", ts!("editor.close_discard"))
-                            .variant(ButtonVariant::Danger)
-                            .on_click(cx.listener(|workspace, _: &ClickEvent, window, cx| {
-                                workspace.confirm_close_editor(window, cx);
-                            })),
-                    )
-                    // Last, where every dialog in the application puts the
-                    // answer it expects — and the one place the destructive
-                    // button must not be, since that is where a hurried hand
-                    // goes.
-                    .child(
-                        Button::new("editor-close-save", ts!("common.save"))
-                            .variant(ButtonVariant::Primary)
-                            // The default answer, so `Enter` saves; `Escape`
-                            // and the backdrop are Cancel's.
-                            .focus_handle(&self.question_focus)
-                            .on_click(cx.listener(|workspace, _: &ClickEvent, window, cx| {
-                                workspace.save_and_close_editor(window, cx);
-                            })),
-                    ),
+                Button::new("editor-close-discard", ts!("editor.close_discard"))
+                    .variant(ButtonVariant::Danger)
+                    .on_click(cx.listener(|workspace, _: &ClickEvent, window, cx| {
+                        workspace.confirm_close_editor(window, cx);
+                    })),
+            )
+            // Last, where every dialog in the application puts the
+            // answer it expects — and the one place the destructive
+            // button must not be, since that is where a hurried hand
+            // goes.
+            .child(
+                Button::new("editor-close-save", ts!("common.save"))
+                    .variant(ButtonVariant::Primary)
+                    // The default answer, so `Enter` saves; `Escape`
+                    // and the backdrop are Cancel's.
+                    .focus_handle(&self.question_focus)
+                    .on_click(cx.listener(|workspace, _: &ClickEvent, window, cx| {
+                        workspace.save_and_close_editor(window, cx);
+                    })),
             );
+        let body = div().flex().flex_col().gap(px(16.)).child(
+            div()
+                .text_size(TextSize::Body.size(cx))
+                .text_color(theme.text)
+                .child(ts!("editor.close_unsaved", name = name.to_string())),
+        );
 
         Some(
             div()
@@ -718,6 +711,7 @@ impl Workspace {
                             });
                         },
                     )
+                    .footer(footer)
                     .initial_focus(&self.question_focus)
                     .escape_dismisses(true),
                 )
@@ -743,6 +737,29 @@ impl Workspace {
         let this = cx.entity();
         let name = prompt.pane.read(cx).name().to_string();
 
+        let footer = div()
+            .flex()
+            .flex_row()
+            .justify_end()
+            .gap(px(8.))
+            .child(
+                Button::new("editor-sudo-cancel", ts!("common.cancel"))
+                    .variant(ButtonVariant::Secondary)
+                    .on_click(cx.listener(|workspace, _: &ClickEvent, window, cx| {
+                        workspace.cancel_sudo_password(window, cx);
+                    })),
+            )
+            .child(
+                Button::new("editor-sudo-confirm", ts!("common.ok"))
+                    .variant(ButtonVariant::Primary)
+                    // While an attempt is in flight there is nothing to
+                    // press: the answer is on its way and a second one
+                    // would only queue behind it.
+                    .disabled(prompt.busy)
+                    .on_click(cx.listener(|workspace, _: &ClickEvent, window, cx| {
+                        workspace.confirm_sudo_password(window, cx);
+                    })),
+            );
         let body = div()
             .flex()
             .flex_col()
@@ -778,48 +795,26 @@ impl Workspace {
                     .text_size(TextSize::Sm.size(cx))
                     .text_color(theme.danger)
                     .child(error)
-            }))
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .justify_end()
-                    .gap(px(8.))
-                    .child(
-                        Button::new("editor-sudo-cancel", ts!("common.cancel"))
-                            .variant(ButtonVariant::Secondary)
-                            .on_click(cx.listener(|workspace, _: &ClickEvent, window, cx| {
-                                workspace.cancel_sudo_password(window, cx);
-                            })),
-                    )
-                    .child(
-                        Button::new("editor-sudo-confirm", ts!("common.ok"))
-                            .variant(ButtonVariant::Primary)
-                            // While an attempt is in flight there is nothing to
-                            // press: the answer is on its way and a second one
-                            // would only queue behind it.
-                            .disabled(prompt.busy)
-                            .on_click(cx.listener(|workspace, _: &ClickEvent, window, cx| {
-                                workspace.confirm_sudo_password(window, cx);
-                            })),
-                    ),
-            );
+            }));
 
         Some(
             div()
                 .absolute()
                 .inset_0()
-                .child(modal(
-                    "editor-sudo-prompt",
-                    ts!("editor.sudo_title"),
-                    rugpui::scaled(400., cx),
-                    body,
-                    move |window, cx| {
-                        this.update(cx, |workspace, cx| {
-                            workspace.cancel_sudo_password(window, cx);
-                        });
-                    },
-                ))
+                .child(
+                    modal(
+                        "editor-sudo-prompt",
+                        ts!("editor.sudo_title"),
+                        rugpui::scaled(400., cx),
+                        body,
+                        move |window, cx| {
+                            this.update(cx, |workspace, cx| {
+                                workspace.cancel_sudo_password(window, cx);
+                            });
+                        },
+                    )
+                    .footer(footer),
+                )
                 .into_any_element(),
         )
     }
