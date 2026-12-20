@@ -42,9 +42,10 @@ installs any that are missing; the [README](../README.md#linux) walks through
 both. Each Linux release also carries an AppImage, one file that runs without
 being installed.
 
-On Windows, `winget install Xcomart.Rulogman` installs the packaged build for
-the current user; the [README](../README.md#windows) covers it and the
-installer and zip on the release page.
+On Windows, `winget install Xcomart.Rulogman --source winget` installs the
+packaged build for the current user; the [README](../README.md#windows) covers
+it, why the command names its source, and the installer and zip on the release
+page.
 
 On a Mac, Apple Silicon or Intel, `brew install --cask xcomart/tap/rulogman` installs it
 from the project's Homebrew tap and clears the Gatekeeper quarantine flag; the
