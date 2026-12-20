@@ -415,6 +415,13 @@ impl FilePanel {
             panel
                 .update(cx, |panel, cx| match loaded {
                     Ok((file, original_bytes)) => {
+                        // Something worked: whatever the line was still saying
+                        // about an earlier attempt — a refusal not yet retired,
+                        // or a read that failed — is no longer the news.
+                        if let Some(state) = panel.states.get_mut(&id) {
+                            state.notice = None;
+                        }
+                        cx.notify();
                         cx.emit(FilePanelEvent::OpenEditor(Box::new(OpenEditor {
                             session,
                             source,

@@ -1097,7 +1097,9 @@ impl FilePanel {
         let transfer = state.transfer.as_ref();
         let (text, color) = match (transfer, &state.notice, state.busy) {
             (Some(transfer), _, _) => (transfer_line(transfer, state), theme.text_muted),
-            (None, Some(Notice::Error(text)), _) => (text.clone(), theme.danger),
+            (None, Some(Notice::Error(text) | Notice::Refused(text)), _) => {
+                (text.clone(), theme.danger)
+            }
             (None, Some(Notice::Info(text)), _) => (text.clone(), theme.text_muted),
             (None, None, true) => (ts!("files.loading"), theme.text_muted),
             (None, None, false) => {

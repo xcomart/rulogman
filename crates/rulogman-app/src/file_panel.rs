@@ -206,7 +206,7 @@ const PARENT_NAME: &str = "..";
 ///
 /// Long enough to be read after looking away from the panel, short enough that
 /// the line is not still claiming something finished minutes after it did.
-/// Failures are deliberately exempt — see [`Notice`].
+/// Failures are deliberately exempt, refusals are not — see [`Notice`].
 const NOTICE_LINGER: Duration = Duration::from_secs(5);
 
 /// The panel's right edge, while a drag is holding it.
@@ -233,7 +233,7 @@ enum Target {
 
 /// The line along the bottom of the panel.
 ///
-/// The two halves have deliberately different lifetimes:
+/// The kinds have deliberately different lifetimes:
 ///
 /// * an **[`Notice::Error`]** stays until something works. A failure the user
 ///   did not happen to be looking at is a failure they never saw, and the next
@@ -241,6 +241,11 @@ enum Target {
 /// * an **[`Notice::Info`]** goes away on its own after [`NOTICE_LINGER`]. It
 ///   reports something that has already finished, so leaving it up makes the
 ///   panel look permanently mid-transfer.
+/// * a **[`Notice::Refused`]** is drawn like an error but goes away like an
+///   info. It answers a click the user has just made, so they are looking at
+///   it, and nothing about the directory is wrong — no listing is ever going
+///   to come along and make it stop being true, so waiting for one left it on
+///   screen for good.
 ///
 /// A successful listing also clears an error, except when the action that just
 /// finished asked for that listing itself — see [`SessionState::keep_notice`],
@@ -251,6 +256,9 @@ enum Notice {
     Info(SharedString),
     /// A failure, in the danger color.
     Error(SharedString),
+    /// An action turned down before anything was tried, in the danger color,
+    /// retired after [`NOTICE_LINGER`].
+    Refused(SharedString),
 }
 
 impl Notice {
@@ -273,16 +281,19 @@ impl Notice {
 ///
 /// The two refusals the editor itself raises are worded here rather than in
 /// [`crate::editor_pane`], because they are the panel's to explain: they are
-/// answers to a menu row the panel offered. A transport failure is folded
-/// through the same sentence every other panel command uses, so "the server
-/// said no" reads the same whether it was a listing or a file that was refused.
+/// answers to a menu row the panel offered. They are [`Notice::Refused`]
+/// rather than errors because they are about that one file and nothing else:
+/// the user can see the answer the moment they ask, and no later listing would
+/// ever take it down. A transport failure is folded through the same sentence
+/// every other panel command uses, so "the server said no" reads the same
+/// whether it was a listing or a file that was refused.
 fn edit_notice(error: &LoadError, local: bool) -> Notice {
     match error {
-        LoadError::TooLarge => Notice::Error(ts!(
+        LoadError::TooLarge => Notice::Refused(ts!(
             "files.edit_too_large",
             limit = MAX_EDIT_BYTES / 1024 / 1024
         )),
-        LoadError::NotUtf8 => Notice::Error(ts!("files.edit_not_text")),
+        LoadError::NotUtf8 => Notice::Refused(ts!("files.edit_not_text")),
         LoadError::Transport(error) => Notice::from_error(error, local),
     }
 }
@@ -1015,7 +1026,7 @@ impl FilePanel {
         }
         match state.notice.as_ref()? {
             Notice::Info(text) => Some((text.clone(), false)),
-            Notice::Error(text) => Some((text.clone(), true)),
+            Notice::Error(text) | Notice::Refused(text) => Some((text.clone(), true)),
         }
     }
 
@@ -1240,16 +1251,16 @@ impl FilePanel {
 
     /// Says `notice` on `session`'s status line, and retires it if it can be.
     ///
-    /// A success message is given [`NOTICE_LINGER`] and then taken down by a
-    /// timer; a failure is left alone, because only a later success can honestly
-    /// replace it. The timer carries the epoch the message was said at, so a
+    /// A success message or a refusal is given [`NOTICE_LINGER`] and then taken
+    /// down by a timer; a failure is left alone, because only a later success
+    /// can honestly replace it. The timer carries the epoch the message was said at, so a
     /// message that has since been replaced expires without touching whatever
     /// replaced it.
     fn show_notice(&mut self, session: EntityId, notice: Notice, cx: &mut Context<Self>) {
         let Some(state) = self.states.get_mut(&session) else {
             return;
         };
-        let expires = matches!(notice, Notice::Info(_));
+        let expires = matches!(notice, Notice::Info(_) | Notice::Refused(_));
         let epoch = state.say(notice);
         cx.notify();
         if !expires {
