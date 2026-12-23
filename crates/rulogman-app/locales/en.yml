@@ -1121,7 +1121,8 @@ editor:
   # The tick box under the field, unticked when the dialog opens. "This session"
   # is rulogman's own run and not the shell's: what it buys is that later saves
   # of this file ask nothing, and what it costs is a password held in memory
-  # until the file is closed. It is never written to disk.
+  # until the file is closed or its session reconnected. It is never written to
+  # disk.
   sudo_remember: Remember for this session
   # The strip under the editor when the button was pressed and the source would
   # not have it — a `sudo` whose remembered permission had run out, a session
@@ -1147,6 +1148,12 @@ editor:
   # save attempted after the session ended reports, since the source is what
   # refuses.
   save_failed: "Could not save: %{error}"
+  # What stands in for that sentence when nothing was attempted at all: the
+  # session was reconnected through an edited connection, to another host or
+  # another login than the file was opened from. It follows the colon of
+  # `save_failed`, `charset_failed` or `root_failed`, so it takes no period.
+  # Both values are addresses, `user@host`, and not translated.
+  other_account: "this file is from %{origin}, but the session is now connected to %{current}"
   save_conflict: "The file changed outside the editor, so it was not saved."
   # The two ways past a save refused over an outside change. *Reopen from
   # disk* puts the buffer on the clipboard first; *Overwrite…* asks once

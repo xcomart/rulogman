@@ -52,6 +52,10 @@ const INITIAL_COLS: u16 = 80;
 /// Rows a session starts with, until the view reports its real size.
 const INITIAL_ROWS: u16 = 24;
 
+/// The port a host's SSH server listens on unless something says otherwise, and
+/// so the one left out where an address is written for the user.
+const DEFAULT_SSH_PORT: u16 = 22;
+
 /// Why a local session ended, when the shell simply exited.
 ///
 /// English, like every other `reason` reaching [`SessionStatus`]: those come
@@ -347,6 +351,75 @@ impl LocalFilesystem {
             Self::Wsl { .. } => wsl_env(std::env::var("WSLENV").ok().as_deref(), tag),
         }
     }
+}
+
+/// The account a remote session's files belong to: who, on which host, and by
+/// which way there.
+///
+/// Told apart because a reconnect can change it under an open file. The form
+/// behind *Edit connection…* may put the same session on another host or
+/// another login, and a path alone does not say which machine it is on:
+/// `/etc/hosts` is byte for byte the same file on two fresh installs, so even a
+/// save's comparison with the bytes it read would let one through to the wrong
+/// one. The jump hosts count as well, since a private address names whatever
+/// answers to it behind *that* host.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RemoteAccount {
+    /// Login user on the host.
+    username: String,
+    /// The host, lowercased: names that differ only by case are one name.
+    host: String,
+    /// Port its SSH server listens on.
+    port: u16,
+    /// Host and port of every jump host, in the order they are traversed.
+    route: Vec<(String, u16)>,
+}
+
+impl RemoteAccount {
+    /// The account `profile` logs in to.
+    fn of(profile: &SessionProfile) -> Self {
+        Self {
+            username: profile.username.clone(),
+            host: profile.host.to_ascii_lowercase(),
+            port: profile.port,
+            route: profile
+                .hops
+                .iter()
+                .map(|hop| (hop.host.to_ascii_lowercase(), hop.port))
+                .collect(),
+        }
+    }
+}
+
+impl fmt::Display for RemoteAccount {
+    /// `user@host`, behind the jump hosts on the way to it, each with its port
+    /// where that is not SSH's own — the way a profile labels itself.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let address = |host: &str, port: u16| match port {
+            DEFAULT_SSH_PORT => host.to_owned(),
+            port => format!("{host}:{port}"),
+        };
+        for (host, port) in &self.route {
+            write!(f, "{} → ", address(host, *port))?;
+        }
+        write!(f, "{}@{}", self.username, address(&self.host, self.port))
+    }
+}
+
+/// Which files a session's [`FileSource`] reaches: whose they are, and over
+/// which of the session's connections.
+///
+/// Taken beside [`Session::files`] by whatever holds on to a source for longer
+/// than one operation — an open file does — and compared with a later answer to
+/// learn that the source in hand has gone with its connection, and whether the
+/// one there is now leads to the same place.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileOrigin {
+    /// The value of [`Session::connection`] the source was handed out under.
+    pub connection: u64,
+    /// The account behind it, or `None` for a session on this machine — which
+    /// a restart always brings back to the filesystem it was on.
+    pub account: Option<RemoteAccount>,
 }
 
 /// A shell this machine can start, as offered to the user before it exists.
@@ -814,6 +887,15 @@ pub struct Session {
     overrides: SessionOverrides,
     /// Live transport handle; `None` once the session has ended.
     transport: Option<Transport>,
+    /// How many transports this session has opened.
+    ///
+    /// The name of the current one, in effect: a [`FileSource`] is bound to the
+    /// connection it was made on and is dead with it, and this is how its holder
+    /// can tell that a newer one is there to be asked for. See [`FileOrigin`].
+    connection: u64,
+    /// Stands in for the transport's files; see [`Session::come_up_for_test`].
+    #[cfg(test)]
+    files_for_test: Option<Arc<dyn FileSource>>,
     /// Screen contents and scrollback.
     terminal: TerminalModel,
     /// Current life cycle state.
@@ -1219,6 +1301,21 @@ impl Session {
         cx.notify();
     }
 
+    /// Brings the session up the way its transport reporting a shell does, with
+    /// `source` for the filesystem behind it — and drops the transport itself,
+    /// so that nothing it still had to say arrives after.
+    ///
+    /// Counts no connection: that is [`Session::reconnect`]'s to do, and a test
+    /// of what follows a reconnect has to go through one.
+    #[cfg(test)]
+    pub(crate) fn come_up_for_test(&mut self, source: Arc<dyn FileSource>, cx: &mut Context<Self>) {
+        self._pump = None;
+        self.transport = None;
+        self.files_for_test = Some(source);
+        self.status = SessionStatus::Connected;
+        cx.notify();
+    }
+
     /// The common part of both constructors: a session with a terminal built
     /// from the effective settings, but no transport yet.
     fn build(target: Target, overrides: SessionOverrides, cx: &mut Context<Self>) -> Self {
@@ -1238,6 +1335,9 @@ impl Session {
             target,
             overrides,
             transport: None,
+            connection: 0,
+            #[cfg(test)]
+            files_for_test: None,
             terminal,
             status: SessionStatus::Connecting,
             tunnels: OpenTunnels::default(),
@@ -1723,6 +1823,10 @@ impl Session {
         if matches!(&self.target, Target::Ssh { tail: Some(_), .. }) {
             return None;
         }
+        #[cfg(test)]
+        if let (SessionStatus::Connected, Some(source)) = (&self.status, &self.files_for_test) {
+            return Some(source.clone());
+        }
         match (&self.status, &self.transport) {
             (SessionStatus::Connected, Some(Transport::Ssh(ssh))) => {
                 // Both riders on the one session: files move over SFTP, and the
@@ -1764,6 +1868,18 @@ impl Session {
                 _ => None,
             },
             _ => None,
+        }
+    }
+
+    /// Which files [`Session::files`] answers with now, for a caller that keeps
+    /// the source: see [`FileOrigin`].
+    pub fn file_origin(&self) -> FileOrigin {
+        FileOrigin {
+            connection: self.connection,
+            account: match &self.target {
+                Target::Ssh { profile, .. } => Some(RemoteAccount::of(profile)),
+                Target::Local { .. } => None,
+            },
         }
     }
 
@@ -2291,6 +2407,7 @@ impl Session {
         };
 
         self.transport = Some(transport);
+        self.connection += 1;
         self.status = SessionStatus::Connecting;
         // A reconnect binds every rule afresh, and may well lose ports it held
         // a moment ago to a session that grabbed them in between. Nothing from
@@ -2819,6 +2936,67 @@ mod tests {
 
     fn split_of(session: &Entity<Session>, cx: &mut gpui::TestAppContext) -> Target {
         session.read_with(cx, |session, _| session.duplicate_target())
+    }
+
+    /// Every way of ending up at another machine, or at another account of the
+    /// same one, is another place for a file to be — and nothing else is.
+    #[test]
+    fn a_remote_account_is_its_login_its_host_and_the_way_there() {
+        let base = RemoteAccount::of(&web_01());
+        assert_eq!(base.to_string(), "alice@example.com");
+
+        let mut same = web_01();
+        same.name = "renamed".to_owned();
+        same.host = "Example.com".to_owned();
+        same.auth = AuthMethod::Agent;
+        assert_eq!(RemoteAccount::of(&same), base);
+
+        let mut other = web_01();
+        other.username = "bob".to_owned();
+        assert_ne!(RemoteAccount::of(&other), base);
+        let mut other = web_01();
+        other.host = "example.org".to_owned();
+        assert_ne!(RemoteAccount::of(&other), base);
+        let mut other = web_01();
+        other.port = 2222;
+        assert_ne!(RemoteAccount::of(&other), base);
+        assert_eq!(
+            RemoteAccount::of(&other).to_string(),
+            "alice@example.com:2222"
+        );
+
+        let mut other = web_01();
+        other.hops.push(HopRule {
+            id: Uuid::new_v4(),
+            host: "bastion".to_owned(),
+            port: 2200,
+            username: "jump".to_owned(),
+            auth: AuthMethod::Agent,
+            save_secret: false,
+        });
+        let routed = RemoteAccount::of(&other);
+        assert_ne!(routed, base);
+        assert_eq!(routed.to_string(), "bastion:2200 → alice@example.com");
+    }
+
+    /// A restarted shell is a new connection to the same files, which is what
+    /// lets an open file move over to it.
+    #[cfg(unix)]
+    #[gpui::test]
+    fn restarting_a_shell_is_a_new_connection_to_the_same_files(cx: &mut gpui::TestAppContext) {
+        let session = cx.new(Session::dormant);
+        session.update(cx, |session, cx| {
+            if let Target::Local { command, .. } = &mut session.target {
+                *command = Some(vec!["/bin/sh".to_owned()]);
+            }
+            let before = session.file_origin();
+            session.reconnect(cx);
+            let after = session.file_origin();
+            session.disconnect(cx);
+            assert_ne!(before.connection, after.connection);
+            assert_eq!(before.account, after.account);
+            assert_eq!(session.file_origin(), after, "a disconnect opens nothing");
+        });
     }
 
     #[test]

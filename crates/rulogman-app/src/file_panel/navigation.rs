@@ -362,6 +362,7 @@ impl FilePanel {
         let Some(session) = self.session.clone() else {
             return;
         };
+        let origin = session.read(cx).file_origin();
         // Read out of the borrow before anything below wants `self` mutably.
         let Some((name, size)) = self
             .states
@@ -425,6 +426,7 @@ impl FilePanel {
                         cx.emit(FilePanelEvent::OpenEditor(Box::new(OpenEditor {
                             session,
                             source,
+                            origin,
                             dir: directory,
                             name,
                             file,

@@ -75,7 +75,7 @@ use crate::editor_pane::{LoadError, MAX_EDIT_BYTES, TextFile, file_path, read_fi
 use crate::files::{FileEntry, FileError, FileSource, RootAccess};
 use crate::i18n::{input_menu_labels, ts};
 use crate::icons;
-use crate::session::Session;
+use crate::session::{FileOrigin, Session};
 use rugpui::scrollbar::INSET;
 use rugpui::{
     Button, ButtonVariant, ContextMenu, DraggedThumb, MenuEntry, ResizeHandle, Scrollbar,
@@ -836,6 +836,10 @@ pub struct OpenEditor {
     pub session: Entity<Session>,
     /// The filesystem it lives on, kept so the pane can write it back.
     pub source: Arc<dyn FileSource>,
+    /// Which of the session's connections that source belongs to, and to whose
+    /// files it leads. Taken with the source rather than when the pane is built:
+    /// the session may have been reconnected while the file was being read.
+    pub origin: FileOrigin,
     /// The directory holding it, in the source's own spelling.
     pub dir: String,
     /// Its name within [`OpenEditor::dir`].

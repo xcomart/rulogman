@@ -587,6 +587,7 @@ editor:
   as_root_tip: Beim Speichern wird diese Datei als root geschrieben.
   saved: "%{name} gespeichert."
   save_failed: "Speichern nicht möglich: %{error}"
+  other_account: "Diese Datei stammt von %{origin}, die Sitzung ist jetzt aber mit %{current} verbunden"
   save_conflict: "Die Datei wurde außerhalb des Editors geändert und deshalb nicht gespeichert."
   conflict_reopen: "Von der Festplatte neu öffnen"
   conflict_overwrite: "Überschreiben…"

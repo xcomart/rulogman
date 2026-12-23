@@ -3,10 +3,12 @@
 use super::*;
 
 impl Workspace {
-    /// The pane already editing `path` on `session`, if there is one.
+    /// The pane already editing `path` on `session`, as `account`, if there is
+    /// one.
     pub(super) fn pane_of_file(
         &self,
         session: EntityId,
+        account: Option<&RemoteAccount>,
         path: &str,
         cx: &App,
     ) -> Option<(usize, PaneId)> {
@@ -16,9 +18,13 @@ impl Workspace {
                     return None;
                 };
                 let editor = editor.read(cx);
-                // Both halves matter: the same path on two hosts is two files,
-                // and one host's file opened from two tabs is still one file.
-                (editor.session().entity_id() == session && editor.path() == path)
+                // All three matter: the same path on two hosts is two files,
+                // and one host's file opened from two tabs is still one file —
+                // and *Edit connection…* can move one session from the first
+                // host to the second under an open pane.
+                (editor.session().entity_id() == session
+                    && editor.account() == account
+                    && editor.path() == path)
                     .then_some((index, pane))
             })
         })

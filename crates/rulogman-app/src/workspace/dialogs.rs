@@ -62,13 +62,18 @@ impl Workspace {
             return;
         }
 
+        // Asked for before anything is sent: a session that has since been
+        // connected to another host must not be handed this one's password.
+        let source = pane.update(cx, |pane, cx| pane.current_source(cx));
         if let Some(prompt) = &mut self.sudo_prompt {
-            prompt.busy = true;
-            prompt.error = None;
+            prompt.busy = source.is_ok();
+            prompt.error = source.as_ref().err().cloned();
         }
         cx.notify();
+        let Ok(source) = source else {
+            return;
+        };
 
-        let source = pane.read(cx).source().clone();
         cx.spawn_in(window, async move |workspace, cx| {
             let result = source.unlock_root(Some(&password), remember).await;
             workspace

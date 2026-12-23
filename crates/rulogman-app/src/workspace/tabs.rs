@@ -833,7 +833,8 @@ impl Workspace {
         // Asking for a file that is already open is a request to look at it,
         // not for a second buffer over the same bytes: two panes editing one
         // file would each write the other's work away at the next save.
-        if let Some((index, pane)) = self.pane_of_file(session, &path, cx) {
+        let account = opened.origin.account.as_ref();
+        if let Some((index, pane)) = self.pane_of_file(session, account, &path, cx) {
             self.active = index;
             self.tabs[index].focus(pane);
             self.reveal_active_tab();
@@ -846,6 +847,7 @@ impl Workspace {
             EditorPane::new(
                 opened.session.clone(),
                 opened.source.clone(),
+                opened.origin.clone(),
                 opened.dir.clone(),
                 opened.name.clone(),
                 opened.file.clone(),

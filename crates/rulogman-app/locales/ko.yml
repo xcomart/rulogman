@@ -587,6 +587,7 @@ editor:
   as_root_tip: 저장하면 이 파일을 root 권한으로 씁니다.
   saved: "%{name}을(를) 저장했습니다."
   save_failed: "저장하지 못했습니다: %{error}"
+  other_account: "이 파일은 %{origin}에서 연 것인데, 세션은 지금 %{current}에 접속되어 있습니다"
   save_conflict: "파일이 편집기 밖에서 변경되어 저장하지 않았습니다."
   conflict_reopen: "디스크에서 다시 열기"
   conflict_overwrite: "덮어쓰기…"

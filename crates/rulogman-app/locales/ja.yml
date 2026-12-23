@@ -587,6 +587,7 @@ editor:
   as_root_tip: 保存するとこのファイルを root として書き込みます。
   saved: "%{name} を保存しました。"
   save_failed: "保存できませんでした: %{error}"
+  other_account: "このファイルは %{origin} から開いたものですが、セッションは現在 %{current} に接続しています"
   save_conflict: "ファイルがエディターの外部で変更されたため、保存しませんでした。"
   conflict_reopen: "ディスクから開き直す"
   conflict_overwrite: "上書き…"

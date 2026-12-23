@@ -587,6 +587,7 @@ editor:
   as_root_tip: L’enregistrement écrit ce fichier en tant que root.
   saved: "%{name} enregistré."
   save_failed: "Impossible d’enregistrer : %{error}"
+  other_account: "ce fichier vient de %{origin}, mais la session est maintenant connectée à %{current}"
   save_conflict: "Le fichier a été modifié hors de l’éditeur ; il n’a donc pas été enregistré."
   conflict_reopen: "Rouvrir depuis le disque"
   conflict_overwrite: "Écraser…"
