@@ -445,7 +445,9 @@ impl FilePanel {
             // is looking at the strip it is kept on.
             let toast = match &notice {
                 Notice::Info(text) => rugpui_shell::Toast::info(text.clone()),
-                Notice::Error(text) => rugpui_shell::Toast::error(text.clone()),
+                Notice::Error(text) | Notice::Refused(text) => {
+                    rugpui_shell::Toast::error(text.clone())
+                }
             };
             let toast = match self.window {
                 Some(window) => toast.in_window(window),

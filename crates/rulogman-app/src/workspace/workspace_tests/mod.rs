@@ -489,6 +489,7 @@ fn ratios(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) -> Vec<f32>
 }
 
 mod dashboards;
+mod editors;
 mod general;
 mod panes;
 mod tabs;

@@ -587,6 +587,7 @@ editor:
   as_root_tip: Al guardar, este archivo se escribe como root.
   saved: "Se guardó %{name}."
   save_failed: "No se pudo guardar: %{error}"
+  other_account: "este archivo es de %{origin}, pero la sesión está conectada ahora a %{current}"
   save_conflict: "El archivo cambió fuera del editor, así que no se guardó."
   conflict_reopen: "Volver a abrir del disco"
   conflict_overwrite: "Sobrescribir…"

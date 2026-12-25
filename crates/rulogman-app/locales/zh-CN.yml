@@ -587,6 +587,7 @@ editor:
   as_root_tip: 保存时将以 root 身份写入此文件。
   saved: "已保存 %{name}。"
   save_failed: "无法保存：%{error}"
+  other_account: "此文件是从 %{origin} 打开的，但会话现在连接的是 %{current}"
   save_conflict: "文件已在编辑器外部更改，因此未保存。"
   conflict_reopen: "从磁盘重新打开"
   conflict_overwrite: "覆盖…"

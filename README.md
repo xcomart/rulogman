@@ -136,8 +136,14 @@ rulogman is in the Windows Package Manager, so on Windows 10 and 11 one
 command installs it:
 
 ```powershell
-winget install Xcomart.Rulogman
+winget install Xcomart.Rulogman --source winget
 ```
+
+`--source winget` keeps the lookup to the winget repository. Without it winget
+also asks the Microsoft Store source, and on a network or antivirus that
+inspects TLS traffic that query fails with `0x8a15005e` ("The server
+certificate did not match any of the expected values"), so winget stops and
+asks for a source before installing anything.
 
 winget downloads the setup installer from the GitHub release, checks it against
 the SHA256 recorded in its manifest and installs it for the current user, the

@@ -581,12 +581,13 @@ editor:
   edit_as_root_tip: Разблокирует файл и сохраняет его от имени root.
   sudo_title: Требуется пароль
   sudo_prompt: "Чтобы сохранить %{name} от имени root, нужен пароль sudo этой учётной записи."
-  sudo_remember: Запомнить до закрытия файла
+  sudo_remember: Запомнить на этот сеанс
   root_failed: "Не удалось изменить от имени root: %{error}"
   as_root: root
   as_root_tip: Сохранение запишет этот файл от имени root.
   saved: "Файл %{name} сохранён."
   save_failed: "Не удалось сохранить: %{error}"
+  other_account: "этот файл открыт с %{origin}, а сеанс теперь подключён к %{current}"
   save_conflict: "Файл изменён вне редактора, поэтому он не сохранён."
   conflict_reopen: "Открыть с диска заново"
   conflict_overwrite: "Перезаписать…"

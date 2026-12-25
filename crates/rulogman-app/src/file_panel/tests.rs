@@ -289,16 +289,16 @@ fn a_leaf_wider_than_the_budget_is_kept_without_an_ellipsis() {
 
 #[test]
 fn every_refusal_to_edit_reaches_the_status_line_as_a_failure() {
-    // All three are refusals, so none of them may expire on its own the way
-    // an `Info` does: the file the user asked for is not open, and only a
-    // later success can honestly take that sentence down.
+    // The two the editor raises itself are about that one file, so they are
+    // drawn as failures but retire on their own: no listing is ever going to
+    // come along and take them down, and they used to stay up for good.
     assert!(matches!(
         edit_notice(&LoadError::TooLarge, false),
-        Notice::Error(_)
+        Notice::Refused(_)
     ));
     assert!(matches!(
         edit_notice(&LoadError::NotUtf8, false),
-        Notice::Error(_)
+        Notice::Refused(_)
     ));
     // A transport failure is folded through the same sentence every other
     // panel command uses, so the wording of the failure is preserved whole.
@@ -371,6 +371,40 @@ fn each_message_is_said_at_its_own_epoch() {
     // The failure is what is on screen, so an expiry belonging to the
     // message before it has to be refused rather than clear the line.
     assert!(matches!(state.notice, Some(Notice::Error(_))));
+}
+
+/// A refusal goes away on its own like a success does, while a failure
+/// stays until something works.
+#[gpui::test]
+fn a_refusal_retires_but_a_failure_stays(cx: &mut gpui::TestAppContext) {
+    let anchor = cx.new(|_| ());
+    let session = anchor.entity_id();
+    let panel = cx.new(FilePanel::new);
+
+    panel.update(cx, |panel, cx| {
+        panel.states.insert(session, SessionState::new(false));
+        panel.show_notice(session, edit_notice(&LoadError::TooLarge, false), cx);
+    });
+    cx.executor().advance_clock(NOTICE_LINGER);
+    cx.run_until_parked();
+    panel.update(cx, |panel, _| {
+        assert!(
+            panel.states[&session].notice.is_none(),
+            "the size refusal is still on the status line"
+        );
+    });
+
+    panel.update(cx, |panel, cx| {
+        panel.show_notice(session, Notice::Error("could not list /etc".into()), cx);
+    });
+    cx.executor().advance_clock(NOTICE_LINGER * 2);
+    cx.run_until_parked();
+    panel.update(cx, |panel, _| {
+        assert!(matches!(
+            panel.states[&session].notice,
+            Some(Notice::Error(_))
+        ));
+    });
 }
 
 /// A name the row has room for must not be explained, or every listing

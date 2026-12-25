@@ -32,21 +32,27 @@
 //! which is precisely the sort of leftover a test that shared a host would have
 //! to become root again to remove.
 
+use std::cell::RefCell;
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use futures::StreamExt;
-use gpui::BackgroundExecutor;
+use gpui::{AppContext, BackgroundExecutor, TestAppContext};
+use rulogman_core::{AuthMethod, SessionProfile};
 use rulogman_ssh::{
     ExecClient, HostKeyVerifier, SshAuth, SshConfig, SshEvent, SshSession, fingerprint,
 };
+use rulogman_term::Charset;
 use russh::keys::PublicKey;
 
 use super::{FileSource, RootAccess, SftpSource};
+use crate::editor_pane::{EditorPane, EditorPaneEvent, RootMode, RootPurpose, TextFile};
+use crate::session::Session;
 
 // ---------------------------------------------------------------------------
 // The images
@@ -444,6 +450,20 @@ async fn connect(
 /// to reach the branch where the caller has to supply the password itself.
 fn file_source(session: &SshSession) -> SftpSource {
     SftpSource::new(session.sftp(), session.exec())
+}
+
+/// Runs the application until `done`, which an SSH session answers from a
+/// thread of its own and so at no moment the test can name.
+fn settle(cx: &mut TestAppContext, mut done: impl FnMut() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        cx.run_until_parked();
+        if done() {
+            return;
+        }
+        assert!(Instant::now() < deadline, "the pane never got its answer");
+        std::thread::sleep(Duration::from_millis(20));
+    }
 }
 
 /// Runs `command` on the container and answers its trimmed standard output.
@@ -1000,4 +1020,97 @@ async fn reads_what_each_login_shell_is_running(executor: BackgroundExecutor) {
             "{user}'s shell with a job in the background"
         );
     }
+}
+
+/// An open file goes on being saved once its session has been reconnected, over
+/// a server that really dropped the first connection — the account's own file,
+/// and root's with a `sudo` password only the first connection was told.
+#[gpui::test]
+#[ignore = "needs Docker on this machine"]
+async fn an_open_file_is_saved_over_the_connection_that_replaced_its_own(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let container = Container::start(&image(&FIXTURE_IMAGE, FIXTURE_DOCKERFILE), 9);
+    let (first, _first_events) = connect(&container, "alice", "alice-pw").await;
+    ask(&first.exec(), "printf 'one\\n' > /home/alice/note.txt").await;
+
+    // Nothing answers on the port the session dials for itself: the real
+    // connections are the two made here, each handed to it as it comes up.
+    let profile = SessionProfile::new("test", "127.0.0.1", 1, "alice", AuthMethod::Password);
+    let session = cx.new(|cx| Session::dormant_remote(profile, cx));
+    let come_up = |ssh: &SshSession, cx: &mut TestAppContext| {
+        #[allow(clippy::arc_with_non_send_sync)]
+        let source: Arc<dyn FileSource> = Arc::new(file_source(ssh));
+        session.update(cx, |session, cx| {
+            session.reconnect(cx);
+            session.come_up_for_test(source.clone(), cx);
+        });
+        source
+    };
+    let source = come_up(&first, cx);
+    source
+        .unlock_root(Some("alice-pw"), true)
+        .await
+        .expect("alice may sudo");
+
+    // Each pane holds a text that is not on the host yet, over the bytes that
+    // are.
+    let mut open = |dir: &str, name: &'static str, held: String| {
+        let pane = cx.new(|cx| {
+            let file = TextFile::decode(b"edited\n", Charset::UTF8).expect("valid UTF-8");
+            EditorPane::new(
+                session.clone(),
+                source.clone(),
+                session.read(cx).file_origin(),
+                dir.to_owned(),
+                name.into(),
+                file,
+                held.into_bytes(),
+                true,
+                RootAccess::NeedsPassword,
+                cx,
+            )
+        });
+        let events: Rc<RefCell<Vec<EditorPaneEvent>>> = Rc::default();
+        let seen = events.clone();
+        cx.update(|cx| {
+            cx.subscribe(&pane, move |_, event: &EditorPaneEvent, _| {
+                seen.borrow_mut().push(event.clone());
+            })
+            .detach();
+        });
+        (pane, events)
+    };
+    let (own, own_events) = open("/home/alice", "note.txt", "one\n".to_owned());
+    let (roots, roots_events) = open(ROOT_DIR, "owned.conf", format!("{ORIGINAL_BODY}\n"));
+    roots.update(cx, |pane, cx| {
+        pane.unlock_as_root(RootMode::Remembered, cx);
+    });
+
+    drop(first);
+    let (second, _second_events) = connect(&container, "alice", "alice-pw").await;
+    let commands = second.exec();
+    come_up(&second, cx);
+
+    own.update(cx, |pane, cx| pane.save_and_close(cx));
+    settle(cx, || !own_events.borrow().is_empty());
+    assert_eq!(own_events.take(), [EditorPaneEvent::SavedForClose]);
+    assert_eq!(ask(&commands, "cat /home/alice/note.txt").await, "edited");
+
+    roots.update(cx, |pane, cx| pane.save_and_close(cx));
+    settle(cx, || !roots_events.borrow().is_empty());
+    assert_eq!(
+        roots_events.take(),
+        [EditorPaneEvent::PasswordRequested(RootPurpose::Save)]
+    );
+    assert_eq!(
+        ask(&commands, &format!("cat {ROOT_FILE}")).await,
+        ORIGINAL_BODY
+    );
+    roots.update(cx, |pane, cx| {
+        pane.save_with_password("alice-pw".to_owned(), cx);
+    });
+    settle(cx, || !roots_events.borrow().is_empty());
+    assert_eq!(roots_events.take(), [EditorPaneEvent::SavedForClose]);
+    assert_eq!(ask(&commands, &format!("cat {ROOT_FILE}")).await, "edited");
+    assert_eq!(owner_and_mode(&commands, ROOT_FILE).await, "root 644");
 }

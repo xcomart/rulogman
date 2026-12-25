@@ -42,9 +42,10 @@ installs any that are missing; the [README](../README.md#linux) walks through
 both. Each Linux release also carries an AppImage, one file that runs without
 being installed.
 
-On Windows, `winget install Xcomart.Rulogman` installs the packaged build for
-the current user; the [README](../README.md#windows) covers it and the
-installer and zip on the release page.
+On Windows, `winget install Xcomart.Rulogman --source winget` installs the
+packaged build for the current user; the [README](../README.md#windows) covers
+it, why the command names its source, and the installer and zip on the release
+page.
 
 On a Mac, Apple Silicon or Intel, `brew install --cask xcomart/tap/rulogman` installs it
 from the project's Homebrew tap and clears the Gatekeeper quarantine flag; the
@@ -1695,7 +1696,21 @@ still unsaved when they land, and the dot stays.
 
 **The session ending does not close the file.** The pane stays, with everything
 in it; it is the *save* that fails then, with the source's own sentence under
-the buffer.
+the buffer. Once that session has been reconnected — **Reconnect** on its card
+or in its tab's right-click menu — the file saves and reopens over the new
+connection. A save is still checked against the version you opened, so a change
+made to the file while the session was away stops it like any other.
+
+The file stays with the account it was opened from. If **Edit connection…** has
+since put the session on another host, another login or another route of jump
+hosts, saving and reopening are refused, and the strip names both addresses: the
+same path there is a different file, even when it happens to hold the same
+bytes. Your text stays in the pane, and connecting the session back makes the
+file saveable again.
+
+A session whose own pane has closed — the shell exited, or the server hung up —
+leaves nothing to reconnect from. Copy the text out, open the file again over a
+new connection, and paste it in.
 
 ### Files you cannot write
 
@@ -1751,9 +1766,11 @@ anything into the buffer.
 **Remember for this session** is unticked when the dialog opens. Left unticked,
 the password is used for that one save and forgotten, and the next save asks
 again. Ticked, it is kept in memory for as long as that file stays open, and
-later saves of it ask nothing; a file opened afterwards asks once again. It is never written to disk, never put in the log, and never
-placed on a command line — it travels, alone, on the standard input of the `sudo`
-command itself, where the remote host's own `ps` cannot read it. The file's
+later saves of it ask nothing; a file opened afterwards asks once again, and so
+does this one after its session has been reconnected. It is never written to
+disk, never put in the log, and never placed on a command line — it travels,
+alone, on the standard input of the `sudo` command itself, where the remote
+host's own `ps` cannot read it. The file's
 contents never share that input: they are uploaded over SFTP, as your account,
 into a private directory under `/tmp`, and root copies them from there and
 replaces the file the way an ordinary save does, keeping its owner, group and
@@ -2775,7 +2792,10 @@ replaces the buffer whole.
 **A save that fails** leaves its reason under the buffer and the file open.
 The usual cause is a session that has since ended — the pane survives a
 disconnect, the write does not — followed by permissions on the file or a full
-filesystem. Nothing is lost; reconnect in another tab, and save again.
+filesystem. Nothing is lost: reconnect the session the file was opened from, and
+save again. A new connection in another tab does not help, because the file
+stays with its own session; if that session's pane has closed, or it now leads to
+another host or account, see [Saving](#saving).
 
 ### A syntax definition is not being used
 

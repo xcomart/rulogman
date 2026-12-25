@@ -86,7 +86,7 @@ use crate::editor_pane::{EditorPane, EditorPaneEvent, RootMode, RootPurpose};
 use crate::file_panel::{FilePanel, FilePanelEvent, OpenEditor};
 use crate::i18n::{input_menu_labels, ts};
 use crate::languages::language_label;
-use crate::session::{Session, SessionStatus};
+use crate::session::{RemoteAccount, Session, SessionStatus};
 use rugpui::{
     Anchor, Button, ButtonVariant, Checkbox, ColorPicker, ContextMenu, DraggedTab, DraggedThumb,
     Hsv, MenuButton, MenuEntry, Scrollbar, ScrollbarAxis, ScrollbarState, Splitter, TabBar,

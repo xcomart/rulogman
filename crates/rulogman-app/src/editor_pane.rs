@@ -71,7 +71,7 @@ use crate::editor_palette::palette_for;
 use crate::files::{FileError, FileSource, RootAccess};
 use crate::i18n::{input_menu_labels, ts};
 use crate::languages;
-use crate::session::Session;
+use crate::session::{FileOrigin, RemoteAccount, Session};
 use crate::terminal_view::{LINE_HEIGHT_RATIO, resolve_font};
 use rugpui::{ContextMenu, MenuEntry, Theme, theme, tooltip_label};
 use rugpui_editor::{EditorEvent, EditorView};
@@ -439,7 +439,8 @@ pub enum RootMode {
     /// a remote account whose `sudo` asked for no password.
     Free,
     /// Unlocked with a password the source was asked to keep for the session,
-    /// so every save from here on is as quiet as the account's own.
+    /// so every save from here on is as quiet as the account's own — until a
+    /// reconnect replaces that source, and the password goes with it.
     Remembered,
     /// Unlocked with a password nothing kept, so each save has to ask again.
     ///
@@ -596,14 +597,21 @@ pub struct EditorPane {
     language: String,
     /// The session the file was opened out of.
     ///
-    /// Kept for two things and neither of them is the transfer: the color
-    /// scheme the text is drawn in, and the repaint that follows a change to it.
-    /// The [`FileSource`] below is what the file is actually read and written
-    /// through, and it outlives a disconnect — a save attempted after the
-    /// session ends fails with a sentence rather than with a missing pane.
+    /// Kept for the color scheme the text is drawn in, for the repaint that
+    /// follows a change to it, and for the [`FileSource`] that takes over from
+    /// the one below once the session has been reconnected.
     session: Entity<Session>,
-    /// The filesystem the file lives on.
+    /// The filesystem the file lives on, over the connection named by
+    /// [`EditorPane::source_origin`].
+    ///
+    /// It outlives a disconnect — a save attempted after the session ends fails
+    /// with a sentence rather than with a missing pane — but not usefully a
+    /// reconnect, so nothing reaches for it directly: every operation starts at
+    /// [`EditorPane::current_source`].
     source: Arc<dyn FileSource>,
+    /// Where [`EditorPane::source`] came from: which of the session's
+    /// connections, and whose files it leads to.
+    source_origin: FileOrigin,
     /// The directory holding the file, in the source's own spelling.
     dir: String,
     /// The file's name within [`EditorPane::dir`].
@@ -634,10 +642,12 @@ pub struct EditorPane {
     /// Whether saves go out through the source's root rather than the
     /// account's, and where the password for the next one comes from.
     ///
-    /// Set once, by the unlock the user asked for, and never cleared: a pane the
+    /// Set by the unlock the user asked for, and never cleared: a pane the
     /// user deliberately unlocked stays unlocked for as long as it is open, and
     /// there is no state it could sensibly fall back to — the account still
-    /// cannot write the file, which is what put the pane here.
+    /// cannot write the file, which is what put the pane here. The one change
+    /// made to it afterwards is about the password alone: a remembered one is
+    /// gone after a reconnect, see [`EditorPane::current_source`].
     ///
     /// It is not a second read-only flag. The buffer's own is what refuses
     /// edits, and this answers only three questions: which write call a save
@@ -662,6 +672,12 @@ pub struct EditorPane {
     /// buffer moved on from, leaves an ordinary pane behind rather than one
     /// that will close itself the next time <kbd>Ctrl</kbd>+<kbd>S</kbd> works.
     close_after_save: bool,
+    /// Whether the next write is the strip's *Overwrite…* rather than a save.
+    ///
+    /// A field only because that write may have to wait for a password, which
+    /// comes back through the same door a save's does. Taken by the write it is
+    /// about, and dropped with a question nobody answered.
+    overwriting: bool,
     /// The line under the editor, if anything has been said.
     message: Option<Message>,
     /// What the strip offers after a save was refused over an outside change,
@@ -741,7 +757,7 @@ impl EditorPane {
     /// one thing that does unlock a pane is [`EditorPane::edit_as_root`], which
     /// is not the pane noticing anything: it is the user, having read the badge,
     /// asking for a different account.
-    // Eight, and every one of them is a fact about *this file* that the panel
+    // Nine, and every one of them is a fact about *this file* that the panel
     // learned while it was reading it and the pane cannot find out for itself
     // without a round trip on the frame that draws it. A struct grouping them
     // would be [`OpenEditor`](crate::file_panel::OpenEditor) with the session
@@ -751,6 +767,7 @@ impl EditorPane {
     pub fn new(
         session: Entity<Session>,
         source: Arc<dyn FileSource>,
+        source_origin: FileOrigin,
         dir: String,
         name: SharedString,
         file: TextFile,
@@ -823,6 +840,7 @@ impl EditorPane {
             language,
             session,
             source,
+            source_origin,
             dir,
             name,
             file,
@@ -833,6 +851,7 @@ impl EditorPane {
             root_mode: RootMode::No,
             reloading: false,
             close_after_save: false,
+            overwriting: false,
             message: None,
             conflict: None,
             discarding: false,
@@ -848,6 +867,13 @@ impl EditorPane {
     /// The session the file was opened out of.
     pub fn session(&self) -> &Entity<Session> {
         &self.session
+    }
+
+    /// The account the file was opened as, `None` for a file on this machine.
+    ///
+    /// The file's own, whatever the session has since been pointed at.
+    pub fn account(&self) -> Option<&RemoteAccount> {
+        self.source_origin.account.as_ref()
     }
 
     /// The file's name, which is what the header and the tab strip show.
@@ -935,8 +961,13 @@ impl EditorPane {
             cx.notify();
             return;
         }
-
-        let source = self.source.clone();
+        let source = match self.current_source(cx) {
+            Ok(source) => source,
+            Err(reason) => {
+                self.refuse(ts!("editor.charset_failed", error = reason), cx);
+                return;
+            }
+        };
         let dir = self.dir.clone();
         let name = self.name.to_string();
 
@@ -1227,7 +1258,13 @@ impl EditorPane {
                 cx.emit(EditorPaneEvent::PasswordRequested(RootPurpose::Unlock));
             }
             RootAccess::Granted => {
-                let source = self.source.clone();
+                let source = match self.current_source(cx) {
+                    Ok(source) => source,
+                    Err(reason) => {
+                        self.refuse(ts!("editor.root_failed", error = reason), cx);
+                        return;
+                    }
+                };
                 self.message = None;
                 cx.notify();
                 cx.spawn(async move |pane, cx| {
@@ -1279,14 +1316,72 @@ impl EditorPane {
         cx.notify();
     }
 
-    /// The filesystem this pane's file lives on.
+    /// The filesystem this pane's file lives on, over the connection the session
+    /// has now — or why there is none the file may be used through.
     ///
-    /// Handed out for one caller and one purpose: the workspace runs
-    /// [`FileSource::unlock_root`] for the dialog it puts up on the pane's
-    /// behalf, and it has to run it against *this* pane's source. Nothing else
-    /// reaches for it — every other operation on the file is a method here.
-    pub fn source(&self) -> &Arc<dyn FileSource> {
-        &self.source
+    /// Where every operation on the file starts. A source is bound to the
+    /// connection it was made on, so once the session has been reconnected the
+    /// one in hand can only fail, and the session's new one takes its place
+    /// here. Everything else about the pane stays as it is, the bytes last read
+    /// above all: they are what the next save is checked against, so a file
+    /// changed while the session was away is still found out.
+    ///
+    /// Three things decide what comes back:
+    ///
+    /// * **A session that is not connected** has no source to give. The old one
+    ///   stays, and answers for itself that the connection is gone.
+    /// * **A session connected to another account** — *Edit connection…* can
+    ///   change the host or the login — is refused, and the old source kept. The
+    ///   file is not on that host, or is not that account's to write, and a file
+    ///   of the same path there may well hold the very bytes this one was read
+    ///   with, so the comparison before a save is no protection. Nothing is lost
+    ///   by it: the text stays, and connecting back makes the pane whole again.
+    /// * **A password the old source remembered** went with it. The pane goes
+    ///   back to asking, rather than letting a save find out from a `sudo` that
+    ///   was given nothing.
+    ///
+    /// Public for the workspace, which runs [`FileSource::unlock_root`] for the
+    /// dialog it puts up on the pane's behalf.
+    pub fn current_source(
+        &mut self,
+        cx: &mut Context<Self>,
+    ) -> Result<Arc<dyn FileSource>, SharedString> {
+        let session = self.session.read(cx);
+        let origin = session.file_origin();
+        if origin.connection != self.source_origin.connection
+            && let Some(source) = session.files(cx)
+        {
+            if let (Some(opened), Some(current)) = (&self.source_origin.account, &origin.account)
+                && opened != current
+            {
+                return Err(ts!(
+                    "editor.other_account",
+                    origin = opened,
+                    current = current
+                ));
+            }
+            log::debug!("{} is on a new connection", self.path());
+            self.source = source;
+            self.source_origin = origin;
+            if self.root_mode == RootMode::Remembered {
+                self.root_mode = RootMode::EveryTime;
+            }
+        }
+        Ok(self.source.clone())
+    }
+
+    /// Says why an operation was not started, and lets go of whatever was
+    /// waiting on it.
+    fn refuse(&mut self, text: SharedString, cx: &mut Context<Self>) {
+        self.close_after_save = false;
+        self.overwriting = false;
+        self.conflict = None;
+        self.message = Some(Message {
+            text,
+            error: true,
+            in_place: false,
+        });
+        cx.notify();
     }
 
     /// Writes the buffer back to the file it came from.
@@ -1312,18 +1407,6 @@ impl EditorPane {
     /// [`EditorPane::save_with_password`], including the close this save may
     /// have been asked for.
     fn save(&mut self, cx: &mut Context<Self>) {
-        if self.saving || self.editor.read(cx).is_read_only() {
-            return;
-        }
-        // The one mode that cannot write on its own. The password was
-        // deliberately not kept, so this save is a request for one and nothing
-        // else happens until it is answered — including the encoding below,
-        // which would otherwise take a copy of a buffer the user may go on
-        // typing into while the dialog stands.
-        if self.root_mode == RootMode::EveryTime {
-            cx.emit(EditorPaneEvent::PasswordRequested(RootPurpose::Save));
-            return;
-        }
         self.start_save(None, cx);
     }
 
@@ -1335,6 +1418,24 @@ impl EditorPane {
     /// with nothing, and the workspace's dialog arrives with what it collected
     /// a moment ago. Everything after this point is one path.
     fn start_save(&mut self, password: Option<String>, cx: &mut Context<Self>) {
+        if self.saving || self.editor.read(cx).is_read_only() {
+            return;
+        }
+        // Ahead of the question below, because a new connection is one of the
+        // things that make it necessary.
+        if let Err(reason) = self.current_source(cx) {
+            self.refuse(ts!("editor.save_failed", error = reason), cx);
+            return;
+        }
+        // The one mode that cannot write on its own. The password was
+        // deliberately not kept, so this save is a request for one and nothing
+        // else happens until it is answered — including the encoding below,
+        // which would otherwise take a copy of a buffer the user may go on
+        // typing into while the dialog stands.
+        if self.root_mode == RootMode::EveryTime && password.is_none() {
+            cx.emit(EditorPaneEvent::PasswordRequested(RootPurpose::Save));
+            return;
+        }
         let writer = if self.root_mode.elevated() {
             Writer::Root(password)
         } else {
@@ -1370,38 +1471,15 @@ impl EditorPane {
     /// The answer to *Overwrite…*: reads the file as it is now and writes the
     /// buffer over exactly that, so the outside change is replaced knowingly —
     /// and a third change landing in between is still caught.
+    ///
+    /// A save like any other but for what it is checked against, so it asks for
+    /// a password where a save would.
     fn overwrite_disk(&mut self, cx: &mut Context<Self>) {
         if self.saving || self.editor.read(cx).is_read_only() {
             return;
         }
-        let (bytes, substituted) = self.file.encode(&self.editor.read(cx).text());
-        let charset = self.file.charset;
-        let revision = self.revision;
-        let source = self.source.clone();
-        let dir = self.dir.clone();
-        let name = self.name.to_string();
-        let writer = if self.root_mode.elevated() {
-            Writer::Root(None)
-        } else {
-            Writer::Account
-        };
-
-        self.saving = true;
-        self.message = None;
-        self.conflict = None;
-        cx.notify();
-
-        cx.spawn(async move |pane, cx| {
-            let result = match read_file(&source, &dir, &name).await {
-                Ok(current) => write_file(&source, &dir, &name, &bytes, &current, writer).await,
-                Err(error) => Err(error),
-            };
-            pane.update(cx, |pane, cx| {
-                pane.finish_save(revision, result, (charset, substituted), bytes, cx);
-            })
-            .ok();
-        })
-        .detach();
+        self.overwriting = true;
+        self.start_save(None, cx);
     }
 
     /// The conflict strip's *Reopen from disk*: the buffer goes to the
@@ -1411,11 +1489,17 @@ impl EditorPane {
         if self.reloading || self.saving {
             return;
         }
+        let source = match self.current_source(cx) {
+            Ok(source) => source,
+            Err(reason) => {
+                self.refuse(ts!("editor.charset_failed", error = reason), cx);
+                return;
+            }
+        };
         let text = self.editor.read(cx).text();
         cx.write_to_clipboard(ClipboardItem::new_string(text));
         self.conflict = None;
         self.discarding = true;
-        let source = self.source.clone();
         let dir = self.dir.clone();
         let name = self.name.to_string();
         let charset = self.file.charset;
@@ -1505,6 +1589,13 @@ impl EditorPane {
         if self.saving || self.editor.read(cx).is_read_only() {
             return;
         }
+        let source = match self.current_source(cx) {
+            Ok(source) => source,
+            Err(reason) => {
+                self.refuse(ts!("editor.save_failed", error = reason), cx);
+                return;
+            }
+        };
         // Encoded here rather than in the task, because it is the buffer as it
         // stands *now* that is being written — and whether anything had to be
         // substituted to write it is a fact about these bytes, so it travels
@@ -1512,10 +1603,10 @@ impl EditorPane {
         let (bytes, substituted) = self.file.encode(&self.editor.read(cx).text());
         let charset = self.file.charset;
         let revision = self.revision;
-        let source = self.source.clone();
         let dir = self.dir.clone();
         let name = self.name.to_string();
-        let expected = self.original_bytes.clone();
+        let expected =
+            (!std::mem::take(&mut self.overwriting)).then(|| self.original_bytes.clone());
 
         self.saving = true;
         self.message = None;
@@ -1523,7 +1614,14 @@ impl EditorPane {
         cx.notify();
 
         cx.spawn(async move |pane, cx| {
-            let result = write_file(&source, &dir, &name, &bytes, &expected, writer).await;
+            let expected = match expected {
+                Some(expected) => Ok(expected),
+                None => read_file(&source, &dir, &name).await,
+            };
+            let result = match expected {
+                Ok(expected) => write_file(&source, &dir, &name, &bytes, &expected, writer).await,
+                Err(error) => Err(error),
+            };
             pane.update(cx, |pane, cx| {
                 pane.finish_save(revision, result, (charset, substituted), bytes, cx);
             })
@@ -1568,8 +1666,12 @@ impl EditorPane {
     /// question is armed to take the pane down when it lands, and a request
     /// left unanswered has to disarm it. Otherwise the next save the user made,
     /// minutes later and for its own reasons, would close the file.
+    ///
+    /// An *Overwrite…* waiting on the same question is let go of with it, or the
+    /// next save would write over a change it never compared against.
     pub fn abandon_root_save(&mut self, _cx: &mut Context<Self>) {
         self.close_after_save = false;
+        self.overwriting = false;
     }
 
     /// Saves the buffer, and closes the pane if — and only if — the write
@@ -1990,7 +2092,8 @@ mod tests {
 
     use futures::channel::mpsc::UnboundedSender;
     use gpui::TestAppContext;
-    use rulogman_core::AppSettings;
+    use rulogman_core::{AppSettings, AuthMethod, SessionProfile};
+    use rulogman_ssh::SshAuth;
 
     use super::*;
     use crate::files::{FileEntry, LocalSource};
@@ -2299,10 +2402,12 @@ mod tests {
         let source: Arc<dyn FileSource> =
             Arc::new(LocalSource::new(cx.background_executor.clone()));
         let file = decode(b"one\ntwo\n").expect("valid UTF-8");
+        let origin = session.read_with(cx, |session, _| session.file_origin());
         cx.new(|cx| {
             EditorPane::new(
                 session,
                 source,
+                origin,
                 "/etc".to_owned(),
                 SharedString::from("hosts"),
                 file,
@@ -2659,10 +2764,12 @@ mod tests {
             calls: calls.clone(),
         });
         let file = decode(b"one\ntwo\n").expect("valid UTF-8");
+        let origin = session.read_with(cx, |session, _| session.file_origin());
         let pane = cx.new(|cx| {
             EditorPane::new(
                 session,
                 source,
+                origin,
                 "/etc".to_owned(),
                 SharedString::from("hosts"),
                 file,
@@ -3000,5 +3107,496 @@ mod tests {
             rooted.events.borrow().is_empty(),
             "pane closed over a later edit"
         );
+    }
+
+    /// A host with one file on it, which is what outlives any connection to it.
+    struct Host {
+        /// What the file holds.
+        disk: RefCell<Vec<u8>>,
+        /// The password each elevated write was made with.
+        root_writes: RefCell<Vec<String>>,
+    }
+
+    /// One connection to a [`Host`], as dead once it is cut as an SSH one is.
+    ///
+    /// It keeps a password the way [`SftpSource`](crate::files::SftpSource)
+    /// does: for itself, so that the next connection knows nothing of it.
+    struct Link {
+        host: Rc<Host>,
+        cut: Rc<Cell<bool>>,
+        password: RefCell<Option<String>>,
+        /// Holds the next save up until its other end is dropped.
+        stall: RefCell<Option<futures::channel::oneshot::Receiver<()>>>,
+    }
+
+    impl Link {
+        /// A fresh connection to `host`, and the switch that cuts it.
+        fn to(host: &Rc<Host>) -> (Self, Rc<Cell<bool>>) {
+            let cut = Rc::new(Cell::new(false));
+            let link = Self {
+                host: host.clone(),
+                cut: cut.clone(),
+                password: RefCell::default(),
+                stall: RefCell::default(),
+            };
+            (link, cut)
+        }
+
+        fn up(&self) -> Result<(), FileError> {
+            if self.cut.get() {
+                Err(FileError::Disconnected)
+            } else {
+                Ok(())
+            }
+        }
+
+        fn replace(&self, expected: &[u8], replacement: Vec<u8>) -> Result<(), FileError> {
+            self.up()?;
+            if *self.host.disk.borrow() != expected {
+                return Err(FileError::Conflict);
+            }
+            *self.host.disk.borrow_mut() = replacement;
+            Ok(())
+        }
+    }
+
+    #[async_trait::async_trait(?Send)]
+    impl FileSource for Link {
+        async fn save_editor_file(
+            &self,
+            _path: &str,
+            expected: Vec<u8>,
+            replacement: Vec<u8>,
+        ) -> Result<(), FileError> {
+            let stall = self.stall.borrow_mut().take();
+            if let Some(stall) = stall {
+                let _ = stall.await;
+            }
+            self.replace(&expected, replacement)
+        }
+
+        async fn save_editor_file_in_place(
+            &self,
+            _path: &str,
+            expected: Vec<u8>,
+            replacement: Vec<u8>,
+        ) -> Result<(), FileError> {
+            self.replace(&expected, replacement)
+        }
+
+        async fn save_editor_file_as_root(
+            &self,
+            _path: &str,
+            expected: Vec<u8>,
+            replacement: Vec<u8>,
+            password: Option<&str>,
+        ) -> Result<(), FileError> {
+            self.up()?;
+            let password = password
+                .map(str::to_owned)
+                .or_else(|| self.password.borrow().clone())
+                .ok_or_else(|| FileError::Backend("sudo: a password is required".to_owned()))?;
+            self.replace(&expected, replacement)?;
+            self.host.root_writes.borrow_mut().push(password);
+            Ok(())
+        }
+
+        async fn unlock_root(
+            &self,
+            password: Option<&str>,
+            remember: bool,
+        ) -> Result<(), FileError> {
+            self.up()?;
+            if remember {
+                *self.password.borrow_mut() = password.map(str::to_owned);
+            }
+            Ok(())
+        }
+
+        async fn copy_out(
+            &self,
+            _path: &str,
+            local: PathBuf,
+            _progress: Option<UnboundedSender<u64>>,
+        ) -> Result<(), FileError> {
+            self.up()?;
+            std::fs::write(&local, &*self.host.disk.borrow())
+                .map_err(|error| local_error(&local, &error))
+        }
+
+        async fn home(&self) -> Result<String, FileError> {
+            Err(unused("home"))
+        }
+
+        async fn realpath(&self, _path: &str) -> Result<String, FileError> {
+            Err(unused("realpath"))
+        }
+
+        async fn read_dir(&self, _path: &str) -> Result<Vec<FileEntry>, FileError> {
+            Err(unused("read_dir"))
+        }
+
+        async fn mkdir(&self, _path: &str) -> Result<(), FileError> {
+            Err(unused("mkdir"))
+        }
+
+        async fn remove_file(&self, _path: &str) -> Result<(), FileError> {
+            Err(unused("remove_file"))
+        }
+
+        async fn remove_dir(&self, _path: &str) -> Result<(), FileError> {
+            Err(unused("remove_dir"))
+        }
+
+        async fn rename(&self, _old: &str, _new: &str) -> Result<(), FileError> {
+            Err(unused("rename"))
+        }
+
+        async fn copy_in(
+            &self,
+            _local: PathBuf,
+            _dir: &str,
+            _progress: Option<UnboundedSender<u64>>,
+        ) -> Result<String, FileError> {
+            Err(unused("copy_in"))
+        }
+
+        async fn writable(&self, _path: &str) -> bool {
+            true
+        }
+
+        fn is_local(&self) -> bool {
+            false
+        }
+    }
+
+    /// The connection of `user` to a host nothing answers on.
+    fn login(user: &str) -> SessionProfile {
+        SessionProfile::new("web-01", "127.0.0.1", 1, user, AuthMethod::Password)
+    }
+
+    /// A pane over a file on a [`Host`], out of a session logged in as alice.
+    struct Remote {
+        host: Rc<Host>,
+        session: Entity<Session>,
+        pane: Entity<EditorPane>,
+        /// Cuts the connection the pane was opened over.
+        cut: Rc<Cell<bool>>,
+        /// What the pane announced, in order.
+        events: Rc<RefCell<Vec<EditorPaneEvent>>>,
+        _subscription: Subscription,
+    }
+
+    /// What the file holds when a [`Remote`] is opened.
+    const OPENED: &[u8] = b"one\ntwo\n";
+
+    impl Remote {
+        fn open(cx: &mut TestAppContext) -> Self {
+            Self::open_over(cx, |_| ())
+        }
+
+        /// `prepare` gets the connection before the session does.
+        fn open_over(cx: &mut TestAppContext, prepare: impl FnOnce(&Link)) -> Self {
+            let host = Rc::new(Host {
+                disk: RefCell::new(OPENED.to_vec()),
+                root_writes: RefCell::default(),
+            });
+            let session = cx.new(|cx| Session::dormant_remote(login("alice"), cx));
+            let (link, cut) = Link::to(&host);
+            prepare(&link);
+            let (source, origin) = session.update(cx, |session, cx| {
+                session.come_up_for_test(shared(link), cx);
+                let source = session.files(cx).expect("a session that is up has files");
+                (source, session.file_origin())
+            });
+            let pane = cx.new(|cx| {
+                EditorPane::new(
+                    session.clone(),
+                    source,
+                    origin,
+                    "/etc".to_owned(),
+                    SharedString::from("hosts"),
+                    decode(OPENED).expect("valid UTF-8"),
+                    OPENED.to_vec(),
+                    true,
+                    RootAccess::NeedsPassword,
+                    cx,
+                )
+            });
+            let events: Rc<RefCell<Vec<EditorPaneEvent>>> = Rc::default();
+            let subscription = cx.update(|cx| {
+                let events = events.clone();
+                cx.subscribe(&pane, move |_pane, event: &EditorPaneEvent, _cx| {
+                    events.borrow_mut().push(event.clone());
+                })
+            });
+            Self {
+                host,
+                session,
+                pane,
+                cut,
+                events,
+                _subscription: subscription,
+            }
+        }
+
+        /// Types `text` at the head of the buffer.
+        fn type_in(&self, text: &str, cx: &mut TestAppContext) {
+            self.pane.update(cx, |pane, cx| {
+                pane.editor
+                    .update(cx, |editor, cx| editor.insert_at_caret(text, cx));
+            });
+            cx.run_until_parked();
+        }
+
+        /// Takes the connection away, the way a server going down does.
+        fn drop_connection(&self, cx: &mut TestAppContext) {
+            self.cut.set(true);
+            self.session
+                .update(cx, |session, cx| session.hang_up_for_test(cx));
+        }
+
+        /// Reconnects the session — as `profile` where one is given, which is
+        /// what *Edit connection…* answers with — to `host`.
+        fn reconnect(
+            &self,
+            host: &Rc<Host>,
+            profile: Option<SessionProfile>,
+            cx: &mut TestAppContext,
+        ) {
+            self.cut.set(true);
+            self.session.update(cx, |session, cx| {
+                match profile {
+                    Some(profile) => {
+                        session.reconnect_with(profile, SshAuth::Password(String::new()), cx);
+                    }
+                    None => session.reconnect(cx),
+                }
+                session.come_up_for_test(shared(Link::to(host).0), cx);
+            });
+        }
+
+        /// Runs `action` on the pane, and whatever it started.
+        fn run(
+            &self,
+            action: impl FnOnce(&mut EditorPane, &mut Context<EditorPane>),
+            cx: &mut TestAppContext,
+        ) {
+            self.pane.update(cx, action);
+            cx.run_until_parked();
+        }
+
+        fn disk(&self) -> String {
+            String::from_utf8(self.host.disk.borrow().clone()).expect("the pane writes UTF-8")
+        }
+
+        fn text(&self, cx: &mut TestAppContext) -> String {
+            self.pane
+                .read_with(cx, |pane, cx| pane.editor.read(cx).text())
+        }
+
+        /// The failure on the strip, if that is what it holds.
+        fn failure(&self, cx: &mut TestAppContext) -> Option<String> {
+            self.pane.read_with(cx, |pane, _| {
+                pane.message
+                    .as_ref()
+                    .filter(|message| message.error)
+                    .map(|message| message.text.to_string())
+            })
+        }
+    }
+
+    /// `link` in the container every source is held in.
+    #[allow(clippy::arc_with_non_send_sync)]
+    fn shared(link: Link) -> Arc<dyn FileSource> {
+        Arc::new(link)
+    }
+
+    /// While the session is away a save says so and loses nothing; once it is
+    /// back, every way of writing the file reaches it over the new connection.
+    #[gpui::test]
+    fn an_open_file_is_written_over_the_connection_its_session_has_now(cx: &mut TestAppContext) {
+        let ways: [fn(&mut EditorPane, &mut Context<EditorPane>); 3] = [
+            EditorPane::save,
+            EditorPane::save_in_place,
+            EditorPane::overwrite_disk,
+        ];
+        for write in ways {
+            let remote = Remote::open(cx);
+            remote.type_in("zero\n", cx);
+            remote.drop_connection(cx);
+            remote.run(write, cx);
+            assert!(
+                remote
+                    .failure(cx)
+                    .is_some_and(|text| text.contains("no longer connected")),
+                "a save over a dead session was not explained"
+            );
+            assert_eq!(remote.disk(), "one\ntwo\n");
+
+            remote.reconnect(&remote.host, None, cx);
+            assert_eq!(remote.text(cx), "zero\none\ntwo\n", "the edit was lost");
+            remote.run(write, cx);
+            assert_eq!(remote.failure(cx), None);
+            assert_eq!(remote.disk(), "zero\none\ntwo\n");
+            remote
+                .pane
+                .read_with(cx, |pane, cx| assert!(!pane.is_dirty(cx)));
+        }
+    }
+
+    /// Reading the file again — for another encoding, or in answer to a
+    /// conflict — goes over the new connection as well.
+    #[gpui::test]
+    fn an_open_file_is_reread_over_the_connection_its_session_has_now(cx: &mut TestAppContext) {
+        let remote = Remote::open(cx);
+        remote.reconnect(&remote.host, None, cx);
+        remote.run(|pane, cx| pane.set_charset(euc_kr(), cx), cx);
+        assert_eq!(remote.failure(cx), None);
+        remote.pane.read_with(cx, |pane, _| {
+            assert_eq!(pane.charset(), euc_kr());
+        });
+
+        *remote.host.disk.borrow_mut() = b"theirs\n".to_vec();
+        remote.reconnect(&remote.host, None, cx);
+        remote.run(EditorPane::reopen_from_disk, cx);
+        assert_eq!(remote.failure(cx), None);
+        assert_eq!(remote.text(cx), "theirs\n");
+    }
+
+    /// What the file held when it was read is still what a save is checked
+    /// against, so a change made while the session was away stops it.
+    #[gpui::test]
+    fn a_change_made_while_disconnected_stops_the_save_after_it(cx: &mut TestAppContext) {
+        let remote = Remote::open(cx);
+        remote.type_in("mine\n", cx);
+        remote.drop_connection(cx);
+        *remote.host.disk.borrow_mut() = b"theirs\n".to_vec();
+        remote.reconnect(&remote.host, None, cx);
+
+        remote.run(EditorPane::save, cx);
+        assert_eq!(remote.disk(), "theirs\n", "an outside change was lost");
+        remote.pane.read_with(cx, |pane, _| {
+            assert_eq!(pane.conflict, Some(ConflictStep::Offered));
+        });
+
+        remote.run(EditorPane::offer_overwrite, cx);
+        remote.run(EditorPane::overwrite_disk, cx);
+        assert_eq!(remote.disk(), "mine\none\ntwo\n");
+    }
+
+    /// *Edit connection…* can put the session on another host, or on another
+    /// account of the same one. The file there may hold the very bytes this one
+    /// was read with, so the comparison is no protection: the pane has to know.
+    #[gpui::test]
+    fn a_session_moved_to_another_account_is_not_written_to(cx: &mut TestAppContext) {
+        let remote = Remote::open(cx);
+        remote.type_in("mine\n", cx);
+        let elsewhere = Rc::new(Host {
+            disk: RefCell::new(OPENED.to_vec()),
+            root_writes: RefCell::default(),
+        });
+        remote.reconnect(&elsewhere, Some(login("bob")), cx);
+
+        let ways: [fn(&mut EditorPane, &mut Context<EditorPane>); 5] = [
+            EditorPane::save,
+            EditorPane::save_and_close,
+            EditorPane::save_in_place,
+            EditorPane::overwrite_disk,
+            EditorPane::reopen_from_disk,
+        ];
+        for touch in ways {
+            remote.run(touch, cx);
+            let failure = remote.failure(cx).expect("the refusal is explained");
+            assert!(failure.contains("alice@127.0.0.1:1"), "{failure}");
+            assert!(failure.contains("bob@127.0.0.1:1"), "{failure}");
+        }
+        assert_eq!(*elsewhere.disk.borrow(), OPENED);
+        assert_eq!(remote.text(cx), "mine\none\ntwo\n", "the edit was lost");
+
+        // Back where the file is, it saves again — and the close that was asked
+        // for above was refused with its save rather than left armed.
+        remote.reconnect(&remote.host, Some(login("alice")), cx);
+        remote.run(EditorPane::save, cx);
+        assert_eq!(remote.failure(cx), None);
+        assert_eq!(remote.disk(), "mine\none\ntwo\n");
+        assert!(remote.events.borrow().is_empty());
+    }
+
+    /// The write is lost with the connection it was on, says so, and leaves the
+    /// pane free to make it again.
+    #[gpui::test]
+    fn a_save_cut_off_by_a_reconnect_can_be_made_again(cx: &mut TestAppContext) {
+        let (release, stall) = futures::channel::oneshot::channel();
+        let remote = Remote::open_over(cx, |link| {
+            *link.stall.borrow_mut() = Some(stall);
+        });
+        remote.type_in("zero\n", cx);
+        remote.run(EditorPane::save, cx);
+        remote
+            .pane
+            .read_with(cx, |pane, _| assert!(pane.saving, "the save is held up"));
+
+        remote.reconnect(&remote.host, None, cx);
+        drop(release);
+        cx.run_until_parked();
+        assert!(remote.failure(cx).is_some(), "a lost save went unreported");
+        remote
+            .pane
+            .read_with(cx, |pane, cx| assert!(!pane.saving && pane.is_dirty(cx)));
+
+        remote.run(EditorPane::save, cx);
+        assert_eq!(remote.failure(cx), None);
+        assert_eq!(remote.disk(), "zero\none\ntwo\n");
+    }
+
+    /// A password kept for the session was kept by the source, which goes with
+    /// the connection. Every write after that asks again, *Overwrite…* included,
+    /// rather than going out with none — and a question left unanswered does not
+    /// turn the next save into an overwrite.
+    #[gpui::test]
+    fn a_remembered_password_is_asked_for_again_after_a_reconnect(cx: &mut TestAppContext) {
+        let remote = Remote::open_over(cx, |link| {
+            *link.password.borrow_mut() = Some("hunter2".to_owned());
+        });
+        remote.run(|pane, cx| pane.unlock_as_root(RootMode::Remembered, cx), cx);
+        remote.run(EditorPane::save, cx);
+        assert_eq!(*remote.host.root_writes.borrow(), ["hunter2"]);
+        assert!(remote.events.borrow().is_empty());
+
+        remote.reconnect(&remote.host, None, cx);
+        remote.type_in("zero\n", cx);
+        remote.run(EditorPane::save, cx);
+        assert_eq!(remote.failure(cx), None);
+        assert_eq!(
+            remote.events.take(),
+            [EditorPaneEvent::PasswordRequested(RootPurpose::Save)]
+        );
+        assert_eq!(remote.disk(), "one\ntwo\n", "written without a password");
+        remote.run(
+            |pane, cx| pane.save_with_password("hunter2".to_owned(), cx),
+            cx,
+        );
+        assert_eq!(remote.disk(), "zero\none\ntwo\n");
+
+        *remote.host.disk.borrow_mut() = b"theirs\n".to_vec();
+        remote.run(EditorPane::overwrite_disk, cx);
+        assert_eq!(
+            remote.events.take(),
+            [EditorPaneEvent::PasswordRequested(RootPurpose::Save)]
+        );
+        remote.run(EditorPane::abandon_root_save, cx);
+        remote.run(
+            |pane, cx| pane.save_with_password("hunter2".to_owned(), cx),
+            cx,
+        );
+        assert_eq!(remote.disk(), "theirs\n", "an abandoned overwrite ran");
+
+        remote.run(EditorPane::overwrite_disk, cx);
+        remote.run(
+            |pane, cx| pane.save_with_password("hunter2".to_owned(), cx),
+            cx,
+        );
+        assert_eq!(remote.disk(), "zero\none\ntwo\n");
     }
 }
