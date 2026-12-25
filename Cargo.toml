@@ -85,7 +85,7 @@ gpui_windows = { git = "https://github.com/xcomart/rugpui", rev = "77425031d7694
 unicode-width = { git = "https://github.com/xcomart/rugpui", rev = "77425031d7694f63ec6a2c6d8ed0fcf3e0de0c9a" }
 
 [workspace.package]
-version = "0.6.9"
+version = "0.6.10"
 edition = "2024"
 license = "MIT"
 authors = ["rulogman contributors"]
