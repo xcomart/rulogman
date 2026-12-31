@@ -791,12 +791,12 @@ python3 scripts/third-party-licenses.py
 | [yeslogic-fontconfig-sys](https://github.com/yeslogic/fontconfig-rs) | 6.0.1 | MIT | Linux |
 | [yoke](https://github.com/unicode-org/icu4x) | 0.8.4 | Unicode-3.0 | all |
 | [yoke-derive](https://github.com/unicode-org/icu4x) | 0.8.4 | Unicode-3.0 | all |
-| [zbus](https://github.com/z-galaxy/zbus/) | 5.18.0 | MIT | Linux |
+| [zbus](https://github.com/z-galaxy/zbus/) | 5.19.2 | MIT | Linux |
 | [zbus](https://github.com/z-galaxy/zbus/) | 6.10.0 | MIT | Linux |
 | [zbus-lockstep](https://github.com/luukvanderduim/zbus-lockstep) | 0.5.2 | MIT | Linux |
 | [zbus-lockstep-macros](https://github.com/luukvanderduim/zbus-lockstep) | 0.5.2 | MIT | Linux |
 | [zbus-secret-service-keyring-store](https://github.com/open-source-cooperative/zbus-secret-service-keyring-store.git) | 1.0.0 | Apache-2.0 OR MIT | Linux |
-| [zbus_macros](https://github.com/z-galaxy/zbus/) | 5.18.0 | MIT | Linux |
+| [zbus_macros](https://github.com/z-galaxy/zbus/) | 5.19.2 | MIT | Linux |
 | [zbus_macros](https://github.com/z-galaxy/zbus/) | 6.11.1 | MIT | Linux |
 | [zbus_names](https://github.com/z-galaxy/zbus/) | 4.3.4 | MIT | Linux |
 | [zbus_utils](https://github.com/z-galaxy/zbus/) | 6.2.2 | MIT | Linux |
@@ -827,7 +827,7 @@ python3 scripts/third-party-licenses.py
 | [zune-core](https://github.com/etemesi254/zune-image) | 0.5.1 | Apache-2.0 OR MIT OR Zlib | all |
 | [zune-inflate](https://crates.io/crates/zune-inflate) | 0.2.54 | Apache-2.0 OR MIT OR Zlib | all |
 | [zune-jpeg](https://github.com/etemesi254/zune-image/tree/dev/crates/zune-jpeg) | 0.5.15 | Apache-2.0 OR MIT OR Zlib | all |
-| [zvariant](https://github.com/z-galaxy/zbus/) | 5.13.1 | MIT | Linux |
-| [zvariant_derive](https://github.com/z-galaxy/zbus/) | 5.13.1 | MIT | Linux |
-| [zvariant_utils](https://github.com/z-galaxy/zbus/) | 3.5.0 | MIT | Linux |
+| [zvariant](https://github.com/z-galaxy/zbus/) | 5.15.2 | MIT | Linux |
+| [zvariant_derive](https://github.com/z-galaxy/zbus/) | 5.15.1 | MIT | Linux |
+| [zvariant_utils](https://github.com/z-galaxy/zbus/) | 4.2.1 | MIT | Linux |
 <!-- third-party-crates:end -->
