@@ -88,7 +88,7 @@ impl FilePanel {
                 self.begin_rename(cx);
                 true
             }
-            "a" if modifiers.secondary() && !modifiers.shift && !modifiers.alt => {
+            "a" if modifiers.secondary(cx) && !modifiers.shift && !modifiers.alt => {
                 self.select_all(cx);
                 true
             }

@@ -61,6 +61,7 @@ use windows::{
 #[cfg(test)]
 use windows::{startup_dashboards, workspace_windows};
 
+use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 

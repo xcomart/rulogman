@@ -248,7 +248,7 @@ so on some systems they were denied without a prompt; updating fixes that.
 ## Building
 
 Requires a recent stable Rust toolchain (edition 2024; CI and the release
-builds use 1.98.0) and a platform compiler toolchain — MSVC on Windows, Xcode command line tools on macOS, a C
+builds use 1.100.0) and a platform compiler toolchain — MSVC on Windows, Xcode command line tools on macOS, a C
 compiler and the usual X11/Wayland development packages on Linux.
 
 ```bash
@@ -304,27 +304,24 @@ Working on `rugpui` and rulogman side by side still works: an uncommitted
 `[patch."https://github.com/xcomart/rugpui"]` table pointing these at a sibling
 checkout by `path` instead.
 
-### gpui comes from git, and four of its crates are vendored in `rugpui`
+### Four of gpui's crates are vendored in `rugpui`
 
-gpui's newest crates.io release is 0.2.2, and it predates the split of the crate
-into a platform-independent core (`gpui`), a façade that links a backend in
-(`gpui_platform`) and the backends themselves (`gpui_linux`, `gpui_macos`,
-`gpui_windows`). rulogman is written against that split, so both `gpui` and
-`gpui_platform` are git dependencies on one pinned revision of Zed's monorepo —
-a revision and never a branch, so that two checkouts build the same application.
+gpui comes from crates.io at an exact version, split into a platform-independent
+core (`gpui`), a façade that links a backend in (`gpui_platform`) and the
+backends themselves (`gpui_platform_linux`, `gpui_platform_macos`,
+`gpui_platform_windows`).
 
-Four of those crates — `gpui`, `gpui_linux`, `gpui_macos` and `gpui_windows` —
-are patched back over the git source through
-`[patch."https://github.com/zed-industries/zed"]` in this workspace's manifest,
+Four of those crates — `gpui` and the three backends — are patched back over
+crates.io through `[patch.crates-io]` in this workspace's manifest,
 pointing at the copies `rugpui` vendors: among them the live title-bar switch,
 X11 transparency and blur fixes, a macOS 26 blur fix and the macOS *Services*
 entries upstream has no answer for. rulogman keeps no copies of its own, so a
 fix made there reaches every application that draws with the widgets. What each
-patch does, and how the revision moves forward, is documented in
+patch does, and how the version moves forward, is documented in
 [`rugpui`'s README](https://github.com/xcomart/rugpui#the-vendored-gpui).
 
 A fifth vendored tree lives beside them, `rugpui`'s `vendor/unicode-width`, and is
-patched in here through `[patch.crates-io]`. It narrows the handful of symbol
+patched in here through the same table. It narrows the handful of symbol
 ranges Unicode 16 widened and the deployed `wcwidth` implementations did not, so
 that the grid advances by the same count the applications drawing into it use —
 the visible symptom without it is vim-airline's `☰` overflowing the status line.
@@ -333,7 +330,7 @@ supply a width policy, which is why this is a patch rather than a call site.
 
 ### Release builds on Windows need `fxc.exe`
 
-`gpui_windows` precompiles its HLSL shaders only in release builds — debug
+`gpui_renderer_d3d11` precompiles its HLSL shaders only in release builds — debug
 builds compile them at runtime — so `cargo build --release` needs `fxc.exe` from
 the Windows SDK. It looks on `PATH`, then at the newest SDK the registry knows
 about; an SDK that neither knows fails the build with `Failed to find fxc.exe`.
@@ -390,7 +387,7 @@ The heavy lifting is done by these projects:
 
 | Library | Role | License |
 | --- | --- | --- |
-| [gpui](https://github.com/zed-industries/zed/tree/main/crates/gpui) | GPU-accelerated UI framework, from the Zed editor (a pinned git revision, partly [vendored and patched](#gpui-comes-from-git-and-four-of-its-crates-are-vendored-in-rugpui)) | Apache-2.0 |
+| [gpui](https://github.com/zed-industries/gpui) | GPU-accelerated UI framework, from the makers of the Zed editor (partly [vendored and patched](#four-of-gpuis-crates-are-vendored-in-rugpui)) | Apache-2.0 |
 | [russh](https://github.com/warp-tech/russh) | Pure-Rust SSH client: transport, authentication, pty and shell channels | Apache-2.0 |
 | [russh-sftp](https://github.com/AspectUnk/russh-sftp) | SFTP client for the remote files panel, on a channel of the same connection | Apache-2.0 |
 | [alacritty_terminal](https://github.com/alacritty/alacritty) | Terminal emulation: grid, VTE parsing, scrollback — and the unix pty behind a local session | Apache-2.0 |

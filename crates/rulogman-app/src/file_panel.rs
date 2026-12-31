@@ -1494,7 +1494,7 @@ impl FilePanel {
             return;
         }
 
-        if modifiers.secondary() {
+        if modifiers.secondary(cx) {
             if !state.selected.remove(name) {
                 state.selected.insert(name.to_owned());
             }

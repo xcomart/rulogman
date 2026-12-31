@@ -2,38 +2,29 @@
 resolver = "3"
 members = ["crates/*"]
 
-# gpui comes from a pinned revision of Zed's monorepo rather than from
-# crates.io. 0.2.2 is still the newest published version and it predates the
-# split of the crate into a platform-independent core (`gpui`), a façade that
-# picks a backend at compile time (`gpui_platform`) and the backends themselves
-# (`gpui_linux`, `gpui_macos`, `gpui_windows`) — a split every API below is
-# written against, so there is no release to fall back to. A revision, never a
-# branch: the monorepo's main moves several times a day, and a floating
-# dependency would make two checkouts of this repository build different
-# applications.
+# gpui comes from crates.io at an exact version, split into a
+# platform-independent core (`gpui`), a façade that picks a backend at compile
+# time (`gpui_platform`) and the backends themselves (`gpui_platform_linux`,
+# `gpui_platform_macos`, `gpui_platform_windows`).
 #
-# Zed has no answer of its own for the nine framework patches `rugpui` carries
-# (its tenth vendored change, the `unicode-width` narrowing, has a patch
-# table of its own further down), so the crates
-# that need one are vendored *there* — `rugpui/vendor/` — and patched back over the
-# git source by the `[patch."https://github.com/zed-industries/zed"]` table
-# below. rulogman no longer holds copies of its own: the widget kit and the
-# patched framework it is written against are one repository, so a fix made once
-# is a fix in every application that draws with it. What the patches are, and
-# what each of them puts back, is documented beside `rugpui`'s own patch table;
-# the marker in the vendored sources is still `RULOGMAN PATCH`, since these
-# trees were first grown here.
+# gpui has no answer of its own for the framework patches `rugpui` carries, so
+# the crates that need one are vendored *there* — `rugpui/vendor/` — and
+# patched back over crates.io by the table below. rulogman no longer holds
+# copies of its own: the widget kit and the patched framework it is written
+# against are one repository, so a fix made once is a fix in every application
+# that draws with it. What the patches are, and what each of them puts back, is
+# documented beside `rugpui`'s own patch table; the marker in the vendored
+# sources is still `RULOGMAN PATCH`, since these trees were first grown here.
 #
-# `gpui_platform` is taken from git unpatched — it is a hundred lines of
-# `cfg`-directed re-exports — but it still has to be named in the patch table's
-# sibling crates, because it is what resolves `gpui_linux` and friends.
+# `gpui_platform` is taken from crates.io unpatched — it is a hundred lines of
+# `cfg`-directed re-exports — and it is what resolves the three backends.
 #
-# The four entries below and the four `rugpui` crates further down all name the
+# The five entries below and the three `rugpui` crates further down all name the
 # same git URL and the same revision. A git dependency is identified by URL and
 # revision together, so one revision named everywhere is what makes these a
-# single checkout of `rugpui` rather than eight independent ones — and what keeps
-# `gpui` linked exactly once into the binary. Moving to a newer `rugpui` revision
-# means bumping all eight occurrences together.
+# single checkout of `rugpui` rather than eight independent ones. Moving to a
+# newer `rugpui` revision means bumping all eight occurrences together, and the
+# gpui version with them when `rugpui` has moved to another.
 #
 # Working on `rugpui` and rulogman side by side still works the same way it did
 # before the remote existed: add an uncommitted `.cargo/config.toml` here with
@@ -44,12 +35,8 @@ members = ["crates/*"]
 # at a sibling checkout — cargo lets a `path` patch layer over a `git` one, and
 # the vendored crates below can be overridden the same way when those are what
 # changed.
-[patch."https://github.com/zed-industries/zed"]
-gpui = { git = "https://github.com/xcomart/rugpui", rev = "bcd84759bc965d8bbeed9a52fa91e302fe90aeb2" }
-gpui_linux = { git = "https://github.com/xcomart/rugpui", rev = "bcd84759bc965d8bbeed9a52fa91e302fe90aeb2" }
-gpui_macos = { git = "https://github.com/xcomart/rugpui", rev = "bcd84759bc965d8bbeed9a52fa91e302fe90aeb2" }
-gpui_windows = { git = "https://github.com/xcomart/rugpui", rev = "bcd84759bc965d8bbeed9a52fa91e302fe90aeb2" }
-
+#
+# The fifth entry is not gpui's.
 # unicode-width 0.2 follows Unicode 16, which promoted a handful of symbol
 # blocks from one column to two. The rest of the deployed world did not move
 # with it: glibc's wcwidth and vim's own built-in width table both still answer
@@ -77,12 +64,12 @@ gpui_windows = { git = "https://github.com/xcomart/rugpui", rev = "bcd84759bc965
 # wants it, as soon as either end of that moves: `alacritty_terminal` growing a
 # way to supply the width function, or the distributions' wcwidth catching up to
 # the Unicode 16 widths.
-#
-# Same URL and revision as the `gpui` patches above and the `rugpui` crates
-# below — see the comment on the first patch table for why that has to hold
-# across all eight.
 [patch.crates-io]
-unicode-width = { git = "https://github.com/xcomart/rugpui", rev = "bcd84759bc965d8bbeed9a52fa91e302fe90aeb2" }
+gpui = { git = "https://github.com/xcomart/rugpui", rev = "6babf030cc860cecd1337f62bfd77b31babdf2dd" }
+gpui_platform_linux = { git = "https://github.com/xcomart/rugpui", rev = "6babf030cc860cecd1337f62bfd77b31babdf2dd" }
+gpui_platform_macos = { git = "https://github.com/xcomart/rugpui", rev = "6babf030cc860cecd1337f62bfd77b31babdf2dd" }
+gpui_platform_windows = { git = "https://github.com/xcomart/rugpui", rev = "6babf030cc860cecd1337f62bfd77b31babdf2dd" }
+unicode-width = { git = "https://github.com/xcomart/rugpui", rev = "6babf030cc860cecd1337f62bfd77b31babdf2dd" }
 
 [workspace.package]
 version = "0.6.10"
@@ -203,11 +190,9 @@ ring = "0.17"
 alacritty_terminal = "0.26"
 
 # --- GUI: Zed's GPU-accelerated UI framework ---
-# Two crates, one revision, and the revision has to be spelled out in both: a
-# git dependency is identified by URL *and* revision, so naming the same commit
-# twice is what makes them one source rather than two checkouts of the same
-# repository. See the patch table at the top of this file for why a revision at
-# all, and for what `rugpui`'s vendored crates put back on top of it.
+# Two crates at one exact version, because `rugpui`'s vendored crates are made
+# from that version and patch no other. See the patch table at the top of this
+# file for what they put back on top of it.
 #
 # `gpui` is the platform-independent core, and everything the application
 # writes is against it. `gpui_platform` is the façade that links a backend in
@@ -215,8 +200,8 @@ alacritty_terminal = "0.26"
 # features are empty by default and the backend inherits them, so the two
 # display servers Linux might be running under have to be asked for by name;
 # `font-kit` is macOS's text stack and is inert elsewhere.
-gpui = { git = "https://github.com/zed-industries/zed", rev = "56934ec0560bce8929025497411de7f5322fb6ca" }
-gpui_platform = { git = "https://github.com/zed-industries/zed", rev = "56934ec0560bce8929025497411de7f5322fb6ca", features = [
+gpui = "=0.3.0"
+gpui_platform = { version = "=0.3.0", features = [
     "font-kit",
     "wayland",
     "x11",
@@ -248,11 +233,11 @@ gpui_platform = { git = "https://github.com/zed-industries/zed", rev = "56934ec0
 # All three are built on the gpui the patch table at the top of this file points
 # at, and all three are taken at that same revision; see the comment there for
 # why that has to hold.
-rugpui = { git = "https://github.com/xcomart/rugpui", rev = "bcd84759bc965d8bbeed9a52fa91e302fe90aeb2" }
-rugpui-editor = { git = "https://github.com/xcomart/rugpui", rev = "bcd84759bc965d8bbeed9a52fa91e302fe90aeb2", features = [
+rugpui = { git = "https://github.com/xcomart/rugpui", rev = "6babf030cc860cecd1337f62bfd77b31babdf2dd" }
+rugpui-editor = { git = "https://github.com/xcomart/rugpui", rev = "6babf030cc860cecd1337f62bfd77b31babdf2dd", features = [
     "custom-syntax",
 ] }
-rugpui-shell = { git = "https://github.com/xcomart/rugpui", rev = "bcd84759bc965d8bbeed9a52fa91e302fe90aeb2" }
+rugpui-shell = { git = "https://github.com/xcomart/rugpui", rev = "6babf030cc860cecd1337f62bfd77b31babdf2dd" }
 
 # --- internal crates ---
 rulogman-core = { path = "crates/rulogman-core" }

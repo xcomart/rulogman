@@ -2,7 +2,10 @@
 
 use super::*;
 
-/// Opens a window on a workspace of its own, and hands back its handle.
+/// Opens a window on a workspace of its own, and answers with its handle.
+///
+/// The window opens in a turn of its own rather than before this returns, and
+/// dropping the task before then cancels it.
 ///
 /// Every window comes through here — the one the launch opens and every one
 /// *New window* opens after it — so a second window is a first window in every
@@ -10,12 +13,18 @@ use super::*;
 /// once, which is what lets a window opened after a visit to the settings
 /// dialog arrive already wearing the title bar and the translucency the user
 /// chose, instead of the ones the process started on.
-pub(super) fn open_workspace_window(cx: &mut App) -> anyhow::Result<WindowHandle<Workspace>> {
+pub(super) fn open_workspace_window(cx: &mut App) -> Task<anyhow::Result<WindowHandle<Workspace>>> {
     let bounds = new_window_bounds(cx);
-    open_workspace_window_at(bounds, cx)
+    open_workspace_window_at(bounds, |_, _, _| {}, cx)
 }
 
-/// [`open_workspace_window`] with the placement already decided.
+/// [`open_workspace_window`] with the placement already decided, and with
+/// something to put in the window.
+///
+/// `fill` runs while the window is being built, so what it opens is there for
+/// the first frame and the start screen is never flashed, and no other request
+/// can find the window still empty and take it over. It does not run at all
+/// when the window fails to open.
 ///
 /// The split exists for the one caller that knows where its window goes and
 /// cannot use [`new_window_bounds`] to find out: moving a tab out is dispatched
@@ -25,8 +34,9 @@ pub(super) fn open_workspace_window(cx: &mut App) -> anyhow::Result<WindowHandle
 /// [`Workspace::move_tab_to_new_window`].
 pub(super) fn open_workspace_window_at(
     bounds: WindowBounds,
+    fill: impl FnOnce(&mut Workspace, &mut Window, &mut Context<Workspace>) + 'static,
     cx: &mut App,
-) -> anyhow::Result<WindowHandle<Workspace>> {
+) -> Task<anyhow::Result<WindowHandle<Workspace>>> {
     let settings = app_settings::current(cx);
     // Read once, here: this is only the state the window opens in. Changing the
     // setting later reaches the open window rather than waiting for the next
@@ -72,11 +82,12 @@ pub(super) fn open_workspace_window_at(
             ),
             ..Default::default()
         },
-        |window, cx| {
+        move |window, cx| {
             let workspace = cx.new(|cx| Workspace::new(titlebar, window, cx));
             let handle = workspace.read(cx).focus_handle.clone();
             window.focus(&handle, cx);
             apply_caption_theme(window, &theme(cx), cx);
+            workspace.update(cx, |workspace, cx| fill(workspace, window, cx));
             workspace
         },
     )
@@ -289,31 +300,33 @@ pub(super) fn open_start_dirs_in_new_window(dirs: Vec<PathBuf>, cx: &mut App) {
     if dirs.is_empty() {
         return;
     }
-    let window = match workspace_windows(cx)
-        .into_iter()
-        .find(|window| window.read(cx).is_ok_and(Workspace::has_no_tabs))
-    {
-        Some(window) => window,
-        None => match open_workspace_window(cx) {
-            Ok(window) => window,
-            Err(error) => {
-                log::warn!("could not open a window for the paths given: {error:#}");
-                return;
+    let fill =
+        move |workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>| {
+            for dir in dirs {
+                workspace.open_local_directory(dir, window, cx);
             }
-        },
-    };
-    let opened = window.update(cx, |workspace, window, cx| {
-        for dir in dirs {
-            workspace.open_local_directory(dir, window, cx);
+            // The application is in the background whenever a service reaches it —
+            // the user was in the Finder — so the window it just made would
+            // otherwise open behind whatever they were looking at.
+            window.activate_window();
+        };
+    let empty = workspace_windows(cx)
+        .into_iter()
+        .find(|window| window.read(cx).is_ok_and(Workspace::has_no_tabs));
+    if let Some(window) = empty {
+        if let Err(error) = window.update(cx, fill) {
+            log::warn!("could not open a shell for the paths given: {error}");
         }
-        // The application is in the background whenever a service reaches it —
-        // the user was in the Finder — so the window it just made would
-        // otherwise open behind whatever they were looking at.
-        window.activate_window();
-    });
-    if let Err(error) = opened {
-        log::warn!("could not open a shell for the paths given: {error}");
+        return;
     }
+    let bounds = new_window_bounds(cx);
+    let opening = open_workspace_window_at(bounds, fill, cx);
+    cx.spawn(async move |_| {
+        if let Err(error) = opening.await {
+            log::warn!("could not open a window for the paths given: {error:#}");
+        }
+    })
+    .detach();
 }
 
 /// Opens the tab a `-e <command…>` asked for, and brings the window forward.

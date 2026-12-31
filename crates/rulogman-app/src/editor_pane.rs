@@ -60,8 +60,8 @@ use std::sync::Arc;
 
 use gpui::{
     Action, AnyElement, App, ClickEvent, ClipboardItem, Context, Entity, EventEmitter, FocusHandle,
-    Focusable, KeyBinding, MouseButton, MouseDownEvent, Pixels, Point, SharedString, Subscription,
-    Window, actions, div, prelude::*, px,
+    Focusable, MouseButton, MouseDownEvent, Pixels, Point, SharedString, Subscription, Window,
+    actions, div, prelude::*, px,
 };
 use rulogman_term::{Charset, TerminalTheme};
 
@@ -717,7 +717,7 @@ pub fn init(cx: &mut App) {
     } else {
         "ctrl"
     };
-    cx.bind_keys([KeyBinding::new(
+    cx.bind_keys([rugpui::key_binding(
         &format!("{modifier}-s"),
         SaveFile,
         Some(KEY_CONTEXT),
