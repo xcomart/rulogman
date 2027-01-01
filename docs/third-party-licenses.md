@@ -28,12 +28,12 @@ python3 scripts/third-party-licenses.py
 ```
 
 <!-- third-party-crates:start -->
-769 crates, by license:
+768 crates, by license:
 
 | License | Crates |
 | --- | ---: |
 | Apache-2.0 OR MIT | 479 |
-| MIT | 156 |
+| MIT | 155 |
 | Apache-2.0 | 31 |
 | Apache-2.0 OR MIT OR Zlib | 26 |
 | Unicode-3.0 | 22 |
@@ -791,15 +791,15 @@ python3 scripts/third-party-licenses.py
 | [yeslogic-fontconfig-sys](https://github.com/yeslogic/fontconfig-rs) | 6.0.1 | MIT | Linux |
 | [yoke](https://github.com/unicode-org/icu4x) | 0.8.4 | Unicode-3.0 | all |
 | [yoke-derive](https://github.com/unicode-org/icu4x) | 0.8.4 | Unicode-3.0 | all |
-| [zbus](https://github.com/z-galaxy/zbus/) | 5.19.2 | MIT | Linux |
-| [zbus](https://github.com/z-galaxy/zbus/) | 6.10.0 | MIT | Linux |
+| [zbus](https://github.com/z-galaxy/zbus/) | 5.19.3 | MIT | Linux |
+| [zbus](https://github.com/z-galaxy/zbus/) | 6.12.0 | MIT | Linux |
 | [zbus-lockstep](https://github.com/luukvanderduim/zbus-lockstep) | 0.5.2 | MIT | Linux |
 | [zbus-lockstep-macros](https://github.com/luukvanderduim/zbus-lockstep) | 0.5.2 | MIT | Linux |
 | [zbus-secret-service-keyring-store](https://github.com/open-source-cooperative/zbus-secret-service-keyring-store.git) | 1.0.0 | Apache-2.0 OR MIT | Linux |
-| [zbus_macros](https://github.com/z-galaxy/zbus/) | 5.19.2 | MIT | Linux |
-| [zbus_macros](https://github.com/z-galaxy/zbus/) | 6.11.1 | MIT | Linux |
+| [zbus_macros](https://github.com/z-galaxy/zbus/) | 5.19.3 | MIT | Linux |
+| [zbus_macros](https://github.com/z-galaxy/zbus/) | 6.12.0 | MIT | Linux |
 | [zbus_names](https://github.com/z-galaxy/zbus/) | 4.3.4 | MIT | Linux |
-| [zbus_utils](https://github.com/z-galaxy/zbus/) | 6.2.2 | MIT | Linux |
+| [zbus_utils](https://github.com/z-galaxy/zbus/) | 6.3.0 | MIT | Linux |
 | [zbus_xml](https://github.com/z-galaxy/zbus/) | 5.2.1 | MIT | Linux |
 | [zcheapstr](https://github.com/z-galaxy/zcheapstr/) | 1.4.0 | MIT | Linux |
 | [zed-font-kit](https://github.com/servo/font-kit) | 0.3.0 | Apache-2.0 OR MIT | Linux, macOS |
@@ -817,10 +817,9 @@ python3 scripts/third-party-licenses.py
 | [zerotrie](https://github.com/unicode-org/icu4x) | 0.2.5 | Unicode-3.0 | all |
 | [zerovec](https://github.com/unicode-org/icu4x) | 0.11.9 | Unicode-3.0 | all |
 | [zerovec-derive](https://github.com/unicode-org/icu4x) | 0.11.7 | Unicode-3.0 | all |
-| [zgvariant](https://github.com/z-galaxy/zgvariant/) | 2.0.0 | MIT | Linux |
-| [zgvariant_derive](https://github.com/z-galaxy/zgvariant/) | 2.0.0 | MIT | Linux |
+| [zgvariant](https://github.com/z-galaxy/zgvariant/) | 2.1.0 | MIT | Linux |
+| [zgvariant_derive](https://github.com/z-galaxy/zgvariant/) | 2.1.0 | MIT | Linux |
 | [zmij](https://github.com/dtolnay/zmij) | 1.0.23 | MIT | all |
-| [zocket](https://github.com/z-galaxy/zocket) | 0.2.3 | MIT | Linux |
 | [zocket](https://github.com/z-galaxy/zocket) | 0.3.0 | MIT | Linux |
 | [zoter](https://github.com/z-galaxy/zoter) | 0.3.1 | MIT | Linux |
 | [zruntime](https://github.com/z-galaxy/zruntime) | 0.3.1 | MIT | Linux |
