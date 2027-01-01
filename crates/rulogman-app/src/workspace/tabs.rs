@@ -647,7 +647,7 @@ impl Workspace {
     ///
     /// A refusal costs nothing: the tab is only taken out once the move can
     /// still be undone, and a window that fails to open puts it straight back
-    /// where it was rather than dropping live sessions on the floor.
+    /// into this strip rather than dropping live sessions on the floor.
     pub(super) fn move_tab_to_new_window(
         &mut self,
         index: usize,
@@ -663,30 +663,48 @@ impl Workspace {
             return;
         };
 
-        let opened = match open_workspace_window_at(WindowBounds::Windowed(bounds), cx) {
-            Ok(handle) => handle,
-            Err(error) => {
-                log::warn!("could not open a window for the tab: {error:#}");
-                // Back into the strip it just left, wired up afresh to the
-                // window it never left. The tab holds live sessions and the user
-                // asked for it to be *moved*, so the one thing this must not do
-                // is let it fall.
-                self.adopt_tab(tab, window, cx);
+        // The window opens in a turn of its own, so the tab waits where both
+        // ends can reach it: the new window takes it as it is built, and this
+        // one takes it back if that never happens.
+        let in_transit = Rc::new(RefCell::new(Some(tab)));
+        let opening = open_workspace_window_at(
+            WindowBounds::Windowed(bounds),
+            {
+                let in_transit = in_transit.clone();
+                move |workspace, window, cx| {
+                    let Some(tab) = in_transit.borrow_mut().take() else {
+                        return;
+                    };
+                    workspace.adopt_tab(tab, window, cx);
+                    // The tab is what the user is now looking at, so the window
+                    // holding it comes forward. gpui gives a freshly opened
+                    // window the focus on most platforms and not on all of them;
+                    // asking is what makes the two agree.
+                    window.activate_window();
+                }
+            },
+            cx,
+        );
+        cx.spawn_in(window, async move |workspace, cx| {
+            let Err(error) = opening.await else {
                 return;
+            };
+            log::warn!("could not open a window for the tab: {error:#}");
+            let Some(tab) = in_transit.borrow_mut().take() else {
+                return;
+            };
+            // Back into the strip it just left, wired up afresh to the window
+            // it never left. The tab holds live sessions and the user asked for
+            // it to be *moved*, so the one thing this must not do is let it
+            // fall.
+            let returned = workspace.update_in(cx, |workspace, window, cx| {
+                workspace.adopt_tab(tab, window, cx);
+            });
+            if let Err(error) = returned {
+                log::error!("the window the tab came from went away with it: {error}");
             }
-        };
-
-        let moved = opened.update(cx, |workspace, window, cx| {
-            workspace.adopt_tab(tab, window, cx);
-            // The tab is what the user is now looking at, so the window holding
-            // it comes forward. gpui gives a freshly opened window the focus on
-            // most platforms and not on all of them; asking is what makes the
-            // two agree.
-            window.activate_window();
-        });
-        if let Err(error) = moved {
-            log::error!("the window opened for the tab went away with it: {error}");
-        }
+        })
+        .detach();
     }
 
     /// Takes the tab at `index` out of the strip without hanging anything up,

@@ -136,19 +136,19 @@ pub(super) fn bind_shortcuts(cx: &mut App) {
         KeyBinding::new(CLOSE_SESSION_SHORTCUT, CloseSession, Some(KEY_CONTEXT)),
         KeyBinding::new(NEXT_TAB_SHORTCUT, NextTab, Some(KEY_CONTEXT)),
         KeyBinding::new(PREV_TAB_SHORTCUT, PrevTab, Some(KEY_CONTEXT)),
-        KeyBinding::new(&format!("{modifier}-,"), OpenSettings, Some(KEY_CONTEXT)),
+        rugpui::key_binding(&format!("{modifier}-,"), OpenSettings, Some(KEY_CONTEXT)),
         KeyBinding::new("escape", DismissDialog, Some(KEY_CONTEXT)),
-        KeyBinding::new(
+        rugpui::key_binding(
             &format!("{pane_modifier}-]"),
             FocusNextPane,
             Some(KEY_CONTEXT),
         ),
-        KeyBinding::new(
+        rugpui::key_binding(
             &format!("{pane_modifier}-["),
             FocusPrevPane,
             Some(KEY_CONTEXT),
         ),
-        KeyBinding::new(
+        rugpui::key_binding(
             &format!("{pane_modifier}-shift-b"),
             BreakOutPane,
             Some(KEY_CONTEXT),
@@ -161,7 +161,7 @@ pub(super) fn bind_shortcuts(cx: &mut App) {
         // below. `N` rather than a letter of its own so that it reads with the
         // window commands: `Ctrl+Shift+N` opens an empty window, and this fills
         // one.
-        KeyBinding::new(
+        rugpui::key_binding(
             &format!("{pane_modifier}-shift-n"),
             MoveTabToNewWindow,
             Some(KEY_CONTEXT),
@@ -173,12 +173,12 @@ pub(super) fn bind_shortcuts(cx: &mut App) {
         // cannot encode `Alt+Shift+D` distinctly from `Alt+D` — so taking it
         // costs the remote shell nothing. `Alt+S` is shifted to match, since
         // the two split directions have to read as one pair of commands.
-        KeyBinding::new(
+        rugpui::key_binding(
             &format!("{pane_modifier}-shift-d"),
             DuplicateSplitRight,
             Some(KEY_CONTEXT),
         ),
-        KeyBinding::new(
+        rugpui::key_binding(
             &format!("{pane_modifier}-shift-s"),
             DuplicateSplitBelow,
             Some(KEY_CONTEXT),
@@ -188,14 +188,14 @@ pub(super) fn bind_shortcuts(cx: &mut App) {
         // bare `Ctrl+L` is readline's *clear-screen*, and a terminal cannot
         // encode `Ctrl+Shift+L` distinctly from it, so the shifted chord is free
         // to take. `L` for layout; a no-op on any tab that is not a dashboard.
-        KeyBinding::new(
+        rugpui::key_binding(
             &format!("{modifier}-shift-l"),
             SaveDashboardLayout,
             Some(KEY_CONTEXT),
         ),
     ];
     for index in 0..QUICK_SELECT_TABS {
-        bindings.push(KeyBinding::new(
+        bindings.push(rugpui::key_binding(
             &format!("{modifier}-{}", index + 1),
             SelectTab(index),
             Some(KEY_CONTEXT),
@@ -220,7 +220,7 @@ pub(super) fn bind_shortcuts(cx: &mut App) {
         Some(KEY_CONTEXT),
     ));
     for index in 0..QUICK_FOCUS_PANES {
-        bindings.push(KeyBinding::new(
+        bindings.push(rugpui::key_binding(
             &format!("ctrl-{}", index + 1),
             FocusPane(index),
             Some(KEY_CONTEXT),
@@ -245,7 +245,7 @@ pub(super) fn bind_shortcuts(cx: &mut App) {
     // order the welcome screen lists them in — so the number to press is the
     // number of the row the user is already looking at.
     for index in 0..QUICK_OPEN_DASHBOARDS {
-        bindings.push(KeyBinding::new(
+        bindings.push(rugpui::key_binding(
             &format!("{modifier}-alt-{}", index + 1),
             OpenDashboard(index),
             Some(KEY_CONTEXT),
@@ -485,33 +485,45 @@ pub(super) fn run() {
             // place. `main` calls the same function directly, because there is
             // no window to step off there.
             cx.defer(|cx| {
-                if let Err(error) = open_workspace_window(cx) {
-                    log::warn!("could not open another window: {error:#}");
-                }
+                let opening = open_workspace_window(cx);
+                cx.spawn(async move |_| {
+                    if let Err(error) = opening.await {
+                        log::warn!("could not open another window: {error:#}");
+                    }
+                })
+                .detach();
             });
         });
 
-        open_workspace_window(cx).expect("failed to open the rulogman window");
-
-        // A tab per path the launch named, before the window is shown: the
-        // start screen is what a launch with no paths opens on, and a launch
-        // with them should never flash it.
-        open_start_dirs(start_dirs, cx);
-        // And a tab per dashboard, in the same breath and for the same reason:
-        // a launch that opens a dashboard must not flash the welcome screen
-        // either. After the paths, so that a launch naming both puts the
-        // dashboards where the eye ends up — see [`open_startup_dashboards`].
-        open_startup_dashboards(dashboard_names, cx);
-        // And, last so that it is the tab left in front, whatever `-e` named:
-        // a launch that asked for a program to be run is a launch whose whole
-        // point is that program.
-        open_launch_command(launch_command, cx);
-        // And a tab per path — or per dashboard — every *later* launch names,
-        // for as long as this process lives. On macOS a second *Open with*
+        // The window opens in a turn of its own, and everything the launch has
+        // to put in it waits for that: the tabs it named itself first, and then
+        // a tab per path — or per dashboard — every *later* launch names, for as
+        // long as this process lives. On macOS a second *Open with*
         // does not start a second rulogman — it wakes this one — so what it
         // asks for has to land in a window that is already open rather than in
         // a new one.
         cx.spawn(async move |cx| {
+            // Asked for again while Windows has no desktop to show it on.
+            rugpui_shell::open_first_window(cx, open_workspace_window)
+                .await
+                .expect("failed to open the rulogman window");
+            cx.update(|cx| {
+                // A tab per path the launch named, before the window is shown:
+                // the start screen is what a launch with no paths opens on, and
+                // a launch with them should never flash it.
+                open_start_dirs(start_dirs, cx);
+                // And a tab per dashboard, in the same breath and for the same
+                // reason: a launch that opens a dashboard must not flash the
+                // welcome screen either. After the paths, so that a launch
+                // naming both puts the dashboards where the eye ends up — see
+                // [`open_startup_dashboards`].
+                open_startup_dashboards(dashboard_names, cx);
+                // And, last so that it is the tab left in front, whatever `-e`
+                // named: a launch that asked for a program to be run is a launch
+                // whose whole point is that program.
+                open_launch_command(launch_command, cx);
+                cx.activate(true);
+            });
             // The loop ends on its own when the application does: the senders
             // live in the callbacks the platform owns, so the stream closes as
             // the platform is torn down and this task never reaches an `App`
@@ -564,7 +576,5 @@ pub(super) fn run() {
             }
         })
         .detach();
-
-        cx.activate(true);
     });
 }

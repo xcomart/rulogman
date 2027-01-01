@@ -44,7 +44,7 @@ env:
   CARGO_TERM_COLOR: always
   # Same pin as ci.yml: the shipped binaries are built by the toolchain CI
   # tested with.
-  RUST_TOOLCHAIN: "1.98.0"
+  RUST_TOOLCHAIN: "1.100.0"
 
 jobs:
   # A tag is a promise about two things this job can check before an hour of
@@ -177,7 +177,7 @@ jobs:
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # gpui_windows' build script compiles HLSL shaders with fxc.exe from
+      # gpui_renderer_d3d11's build script compiles HLSL shaders with fxc.exe from
       # the Windows SDK. It looks on PATH and then at whatever the registry
       # records, so point it at the SDK the runner image actually carries:
       # the copy built for the runner's own architecture, and the x64 one,
@@ -1209,13 +1209,11 @@ jobs:
           # turns a cask from before the Intel build -- one sha256 and
           # `depends_on arch: :arm64` -- into the two-architecture form.
           #
-          # No minimum macOS is declared beyond `depends_on :macos`. The bundle's
-          # LSMinimumSystemVersion (packaging/macos/Info.plist) is 11.0, Big Sur,
-          # which is also the oldest macOS a current Homebrew allows, so `brew
-          # style` fails a Big Sur minimum as redundant (Homebrew/OSDependsOn) and
-          # `brew audit` has nothing to compare it against. A cask an earlier
-          # release wrote with `macos: ">= :big_sur"` or `macos: :big_sur` goes
-          # back to the bare form.
+          # The minimum macOS is Monterey, the bundle's LSMinimumSystemVersion
+          # (packaging/macos/Info.plist, 12.0): `brew audit` compares the two, and
+          # Homebrew itself still runs on Big Sur, where the application does not
+          # start. A cask an earlier release wrote with the bare `:macos` or with
+          # Big Sur moves up to it.
           CASK_FILE="$file" VERSION="$version" SHA_ARM="$sha_arm" SHA_INTEL="$sha_intel" python3 - <<'PY'
           import os, re
 
@@ -1242,7 +1240,7 @@ jobs:
           if not found:
               raise SystemExit(f"::error title=homebrew::{path} has no url stanza to rewrite")
           text = re.sub(r'(?m)^  depends_on arch: :arm64\n', '', text)
-          text = re.sub(r'(?m)^  depends_on macos: (?:">= :big_sur"|:big_sur)$', '  depends_on :macos', text)
+          text = re.sub(r'(?m)^  depends_on (?::macos|macos: (?:">= :big_sur"|:big_sur))$', '  depends_on macos: :monterey', text)
           text = text.replace('-aarch64-apple-darwin/', '-#{arch}-apple-darwin/')
           with open(path, 'w') as f:
               f.write(text)

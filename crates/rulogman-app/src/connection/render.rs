@@ -760,7 +760,7 @@ impl ConnectionDialog {
                             // by the time the event is stopped. A list that
                             // fits lets the wheel through — there is nothing
                             // here for it to mean.
-                            .on_scroll_wheel(cx.listener(|dialog, _, _window, cx| {
+                            .on_scroll(cx.listener(|dialog, _, _window, cx| {
                                 if dialog.list_scroll.max_offset().y > px(0.) {
                                     cx.stop_propagation();
                                 }

@@ -47,12 +47,20 @@ for candidate in /sbin/ldconfig /usr/sbin/ldconfig; do
     fi
 done
 
+# Only a library of this machine's own architecture counts: a multiarch system
+# can have another one's beside it. The tag is what `ldconfig -p` prints after
+# "libc6,", the triplet is where Debian and its relatives keep the libraries.
+case "$(uname -m)" in
+    aarch64 | arm64) ldconfig_tag=AArch64 triplet=aarch64-linux-gnu ;;
+    *) ldconfig_tag=x86-64 triplet=x86_64-linux-gnu ;;
+esac
+
 has_lib() {
     if [ -n "$ldconfig_bin" ] &&
-        "$ldconfig_bin" -p 2>/dev/null | grep -q "^[[:space:]]*$1 (libc6,x86-64"; then
+        "$ldconfig_bin" -p 2>/dev/null | grep -q "^[[:space:]]*$1 (libc6,$ldconfig_tag"; then
         return 0
     fi
-    for dir in /usr/lib/x86_64-linux-gnu /lib/x86_64-linux-gnu /usr/lib64 /lib64 /usr/lib /lib; do
+    for dir in "/usr/lib/$triplet" "/lib/$triplet" /usr/lib64 /lib64 /usr/lib /lib; do
         if [ -e "$dir/$1" ]; then
             return 0
         fi

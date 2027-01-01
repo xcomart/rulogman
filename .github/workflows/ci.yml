@@ -4,8 +4,8 @@
 # - russh is pinned to its `ring` backend, so no NASM is needed anywhere.
 # - The OS-keychain tests are `#[ignore]`d; everything that runs here is
 #   hermetic or loopback-only (the SSH e2e suite starts its own server).
-# - gpui comes from a pinned revision of Zed's monorepo, and the four crates
-#   patched on top of it are vendored in the rugpui repository, taken as a git
+# - gpui comes from crates.io, and the four of its crates that carry patches
+#   are vendored in the rugpui repository, taken as a git
 #   dependency like the widget kit itself -- so the only network the build
 #   needs is crates.io plus one extra git fetch, same as any other git
 #   dependency would add.
@@ -38,7 +38,7 @@ env:
   # the `latest stable` job below is where that shows up first, without
   # blocking. Keep it equal to rugpui's and rudbkit's pin, and bump it
   # deliberately, together with whatever new lints it brings.
-  RUST_TOOLCHAIN: "1.98.0"
+  RUST_TOOLCHAIN: "1.100.0"
 
 jobs:
   check:

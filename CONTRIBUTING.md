@@ -22,7 +22,7 @@ dependency changes in an issue before implementing them.
 Use a recent stable Rust with `rustfmt` and `clippy`, Git, and a native compiler
 toolchain: MSVC and the Windows SDK on Windows, Xcode command line tools on
 macOS, or a C compiler and development packages on Linux. The workspace uses
-Rust edition 2024; CI and the release builds pin Rust 1.98.0, with a
+Rust edition 2024; CI and the release builds pin Rust 1.100.0, with a
 non-blocking clippy job on the latest stable.
 
 On Debian or Ubuntu, install the same native libraries as CI:

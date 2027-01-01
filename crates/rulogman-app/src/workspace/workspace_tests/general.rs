@@ -437,7 +437,7 @@ fn bare_control_letters_are_left_to_the_shell(cx: &mut TestAppContext) {
                 "{chord}"
             );
         }
-        let bound = |chord: &str| {
+        let bound = |chord: &'static str| {
             let keystroke = gpui::Keystroke::parse(chord).unwrap();
             cx.all_bindings_for_input(&[keystroke])
                 .iter()

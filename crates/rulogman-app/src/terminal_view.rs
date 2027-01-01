@@ -40,9 +40,9 @@ use gpui::{
     EventEmitter, FocusHandle, Focusable, Font, FontStyle, FontWeight, Global, GlobalElementId,
     Hsla, InspectorElementId, IntoElement, KeyBinding, KeyDownEvent, Keystroke, LayoutId,
     MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point,
-    ScrollWheelEvent, ShapedLine, SharedString, Size, StrikethroughStyle, Style, Subscription,
-    Task, TextAlign, TextRun, UTF16Selection, UnderlineStyle, Window, actions, black, div, fill,
-    font, outline, point, prelude::*, px, relative, rgb, size,
+    ScrollEvent, ShapedLine, SharedString, Size, StrikethroughStyle, Style, Subscription, Task,
+    TextAlign, TextRun, UTF16Selection, UnderlineStyle, Window, actions, black, div, fill, font,
+    outline, point, prelude::*, px, relative, rgb, size,
 };
 use rulogman_core::EffectiveTerminal;
 use rulogman_term::{
@@ -1404,12 +1404,7 @@ impl TerminalView {
     }
 
     /// Scrolls the viewport through the scrollback.
-    fn on_scroll_wheel(
-        &mut self,
-        event: &ScrollWheelEvent,
-        _window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn on_scroll(&mut self, event: &ScrollEvent, _window: &mut Window, cx: &mut Context<Self>) {
         let modes = self.session.read(cx).terminal().modes();
         if modes.mouse_reporting() && !bypasses_mouse_reporting(&event.modifiers) {
             self.scroll_residual = 0.;
@@ -2932,7 +2927,7 @@ impl Render for TerminalView {
             .on_action(cx.listener(Self::confirm_paste))
             .on_action(cx.listener(Self::cancel_paste))
             .on_key_down(cx.listener(Self::on_key_down))
-            .on_scroll_wheel(cx.listener(Self::on_scroll_wheel))
+            .on_scroll(cx.listener(Self::on_scroll))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
             .on_mouse_down(MouseButton::Right, cx.listener(Self::on_right_mouse_down))
             .on_mouse_down(MouseButton::Middle, cx.listener(Self::on_middle_mouse_down))
@@ -3405,14 +3400,6 @@ struct TerminalPrepaint {
     line_height: Pixels,
     /// Geometry to hand back to the view.
     geometry: Geometry,
-}
-
-impl IntoElement for TerminalElement {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
 }
 
 impl Element for TerminalElement {

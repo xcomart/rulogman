@@ -386,7 +386,15 @@ impl Workspace {
             .flex_grow_1()
             .min_w_0()
             .min_h_0()
-            .children(panel)
+            // Drawn again only when something on it changed: every key typed at a
+            // terminal and every line it prints redraws the window around it.
+            .children(panel.map(|panel| {
+                div()
+                    .flex_none()
+                    .h_full()
+                    .w(panel.read(cx).drawn_width(cx))
+                    .child(rugpui::cached_view(panel))
+            }))
             .child(div().flex().flex_1().min_w_0().min_h_0().child(render_pane(
                 root,
                 active,
