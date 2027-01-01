@@ -19,8 +19,8 @@
 //! nothing extra to ship. Cargo tracks the embedded files itself, so an edited
 //! icon rebuilds the crate without help from `build.rs`.
 //!
-//! Only the marks that are *rulogman's* are here. The four caption glyphs a
-//! self-drawn title bar needs are the same four files in every application that
+//! Only the marks that are *rulogman's* are here. The caption glyphs a
+//! self-drawn title bar needs are the same files in every application that
 //! draws one, so they come from
 //! [`rugpui_shell::WINDOW_CONTROL_ICONS`](rugpui_shell::WINDOW_CONTROL_ICONS);
 //! the two disclosure carets the widget kit draws by default — on a
@@ -226,10 +226,13 @@ mod tests {
     #[test]
     fn listing_returns_the_whole_set() {
         assert_eq!(ICONS.list("icons/").unwrap().len(), ICONS.len());
-        // rulogman's own sixteen, the shell's four caption glyphs and the
-        // kit's own marks — counted off the kit rather than written down,
-        // so a caret or a hamburger added there does not fail this here.
-        assert_eq!(ICONS.len(), APP_ICONS.len() + 4 + rugpui::ICONS.len());
+        // rulogman's own, the shell's caption glyphs and the kit's own marks —
+        // counted off the tables rather than written down, so a glyph added
+        // to one of them does not fail this here.
+        assert_eq!(
+            ICONS.len(),
+            APP_ICONS.len() + rugpui_shell::WINDOW_CONTROL_ICONS.len() + rugpui::ICONS.len()
+        );
     }
 
     /// The widget kit reaches for these two by path and never installs them,
