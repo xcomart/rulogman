@@ -44,6 +44,32 @@ fn three_tabs(cx: &mut TestAppContext) -> (Entity<Workspace>, &mut VisualTestCon
     (workspace, cx, before)
 }
 
+/// A window whose first tabs already overflow the strip shows the one on top.
+#[gpui::test]
+fn a_strip_that_opens_crowded_shows_its_active_tab(cx: &mut TestAppContext) {
+    let (workspace, cx) = workspace(cx, false);
+    workspace.update_in(cx, |workspace, window, cx| {
+        for _ in 0..40 {
+            let session = cx.new(Session::dormant);
+            workspace.adopt_session(session, false, window, cx);
+        }
+    });
+    cx.run_until_parked();
+
+    workspace.read_with(cx, |workspace, _| {
+        let strip = &workspace.tab_scroll;
+        let tab = strip
+            .bounds_for_item(workspace.active)
+            .expect("the strip was drawn");
+        assert_eq!(workspace.active, 39);
+        assert!(strip.max_offset().x > px(0.), "the strip has room");
+        assert!(
+            tab.right() + strip.offset().x <= strip.bounds().right() + px(1.),
+            "the active tab is out of sight"
+        );
+    });
+}
+
 #[gpui::test]
 fn moving_the_active_tab_carries_the_focus_with_it(cx: &mut TestAppContext) {
     let (workspace, cx, before) = three_tabs(cx);
