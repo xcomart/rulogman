@@ -495,7 +495,6 @@ pub(super) fn run() {
             });
         });
 
-        let opening = open_workspace_window(cx);
         // The window opens in a turn of its own, and everything the launch has
         // to put in it waits for that: the tabs it named itself first, and then
         // a tab per path — or per dashboard — every *later* launch names, for as
@@ -504,7 +503,10 @@ pub(super) fn run() {
         // asks for has to land in a window that is already open rather than in
         // a new one.
         cx.spawn(async move |cx| {
-            opening.await.expect("failed to open the rulogman window");
+            // Asked for again while Windows has no desktop to show it on.
+            rugpui_shell::open_first_window(cx, open_workspace_window)
+                .await
+                .expect("failed to open the rulogman window");
             cx.update(|cx| {
                 // A tab per path the launch named, before the window is shown:
                 // the start screen is what a launch with no paths opens on, and
