@@ -451,43 +451,45 @@ impl FilePanel {
             return placeholder(message, &theme, cx);
         };
 
-        // Safe by the filter above; kept as a match so a future change cannot
-        // turn this into a panic.
-        let path = state.path.as_deref().unwrap_or_default();
-        let mut rows: Vec<AnyElement> = Vec::with_capacity(state.entries.len() + 1);
-
-        if !is_root(path) && !path.is_empty() {
-            rows.push(self.render_row(
-                ElementId::from("file-row-parent"),
-                PARENT_NAME,
-                true,
-                false,
-                None,
-                false,
-                &theme,
-                cx,
-            ));
-        }
-        for (index, entry) in state.entries.iter().enumerate() {
-            let size = (!entry.is_dir).then(|| SharedString::from(format_size(entry.size)));
-            rows.push(self.render_row(
-                ElementId::from(("file-row", index)),
-                &entry.name,
-                entry.is_dir,
-                entry.is_symlink,
-                size,
-                state.selected.contains(&entry.name),
-                &theme,
-                cx,
-            ));
-        }
-
-        // The placeholder goes *inside* the scroll box rather than replacing
-        // it, so that an empty directory still has a background to right-click
-        // — which is the only way to upload into one without the toolbar.
-        if rows.is_empty() {
-            rows.push(placeholder(ts!("files.empty"), &theme, cx));
-        }
+        // Reached by the `..` row and by empty space alike: neither has an entry
+        // behind it, and both mean "do something to this directory".
+        let on_background = cx.listener(|panel, event: &MouseDownEvent, _window, cx| {
+            panel.open_context(None, event.position, cx);
+        });
+        let rows = state.parent_rows() + state.entries.len();
+        let list = if rows == 0 {
+            // The placeholder goes *inside* the list's box rather than replacing
+            // it, so that an empty directory still has a background to
+            // right-click — which is the only way to upload into one without
+            // the toolbar.
+            div()
+                .id("file-panel-list")
+                .debug_selector(|| "file-list".into())
+                .flex()
+                .flex_col()
+                .size_full()
+                .on_mouse_down(MouseButton::Right, on_background)
+                .child(placeholder(ts!("files.empty"), &theme, cx))
+                .into_any_element()
+        } else {
+            // Only the rows the panel is tall enough to show are built. A
+            // directory can hold thousands, and building them all is what every
+            // redraw of the panel used to cost.
+            let mut list = gpui::uniform_list(
+                "file-panel-list",
+                rows,
+                cx.processor(|panel, range, _window, cx| panel.render_rows(range, cx)),
+            )
+            .size_full()
+            .py(px(2.))
+            .debug_selector(|| "file-list".into())
+            .track_scroll(&state.scroll)
+            .on_mouse_down(MouseButton::Right, on_background);
+            // What `restrict_scroll_to_axis()` sets, which a uniform list does
+            // not offer: a sideways wheel stays off the vertical scroll.
+            list.interactivity().base_style.restrict_scroll_to_axis = Some(true);
+            list.into_any_element()
+        };
 
         // The wrapper is what the overlay bar is placed against, and exists only
         // for that: the scrolling box cannot hold its own bar, because its
@@ -498,27 +500,7 @@ impl FilePanel {
             .flex_col()
             .flex_1()
             .min_h_0()
-            .child(
-                div()
-                    .id("file-panel-list")
-                    .flex()
-                    .flex_col()
-                    .size_full()
-                    .py(px(2.))
-                    .overflow_y_scroll()
-                    .restrict_scroll_to_axis()
-                    .track_scroll(&state.scroll)
-                    // Reached by the `..` row and by empty space alike: neither
-                    // has an entry behind it, and both mean "do something to
-                    // this directory".
-                    .on_mouse_down(
-                        MouseButton::Right,
-                        cx.listener(|panel, event: &MouseDownEvent, _window, cx| {
-                            panel.open_context(None, event.position, cx);
-                        }),
-                    )
-                    .children(rows),
-            )
+            .child(list)
             .children(
                 Self::scrollbar(state)
                     .on_hover(cx.listener(|panel, hovered: &bool, _window, cx| {
@@ -527,6 +509,48 @@ impl FilePanel {
                     .render(&theme),
             )
             .into_any_element()
+    }
+
+    /// Renders the rows `range` of the listing, counted from the top: `..`
+    /// first, where there is one, and then the entries.
+    fn render_rows(
+        &self,
+        range: std::ops::Range<usize>,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let Some(state) = self.showing() else {
+            return Vec::new();
+        };
+        let theme = theme(cx);
+        let parents = state.parent_rows();
+        range
+            .filter_map(|row| {
+                let Some(index) = row.checked_sub(parents) else {
+                    return Some(self.render_row(
+                        ElementId::from("file-row-parent"),
+                        PARENT_NAME,
+                        true,
+                        false,
+                        None,
+                        false,
+                        &theme,
+                        cx,
+                    ));
+                };
+                let entry = state.entries.get(index)?;
+                let size = (!entry.is_dir).then(|| SharedString::from(format_size(entry.size)));
+                Some(self.render_row(
+                    ElementId::from(("file-row", index)),
+                    &entry.name,
+                    entry.is_dir,
+                    entry.is_symlink,
+                    size,
+                    state.selected.contains(&entry.name),
+                    &theme,
+                    cx,
+                ))
+            })
+            .collect()
     }
 
     /// Renders one row of the listing.
@@ -546,6 +570,7 @@ impl FilePanel {
         let parent = name == PARENT_NAME;
         let owned = label.clone();
         let clicked = label.clone();
+        let selector = label.clone();
         // Recomputed every frame rather than cached, exactly as the breadcrumb's
         // budget is: the answer depends on the panel's width, and the width
         // changes continuously while the edge is being dragged.
@@ -571,6 +596,7 @@ impl FilePanel {
             .text_size(TextSize::Sm.size(cx))
             .text_color(theme.text)
             .cursor_pointer()
+            .debug_selector(move || format!("file-row:{selector}"))
             .when(selected, |row| row.bg(theme.surface_active))
             .when(!selected, |row| {
                 row.hover(|style| style.bg(theme.surface_hover))

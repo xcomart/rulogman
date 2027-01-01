@@ -1,8 +1,10 @@
 use super::*;
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use crate::tail_view::FilterMode;
+use crate::test_shelf::Shelf;
 
 #[gpui::test]
 fn a_local_shell_opens_with_the_panel_the_setting_asked_for(cx: &mut TestAppContext) {
@@ -799,5 +801,28 @@ fn the_files_panel_takes_the_keyboard_and_gives_it_back(cx: &mut TestAppContext)
     assert!(
         !in_panel(&workspace, cx),
         "hiding the panel kept the keyboard in it"
+    );
+}
+
+/// The workspace draws the panel from what it drew last time until the panel
+/// asks for more, and what it says about a session that is not connected is the
+/// one thing the session changes behind the panel's back.
+#[gpui::test]
+fn the_panel_notices_its_session_come_up(cx: &mut TestAppContext) {
+    let (workspace, cx) = workspace(cx, false);
+    open_remote(&workspace, cx, true);
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("file-row:file-0000").is_none());
+
+    let session = workspace.read_with(cx, |workspace, cx| {
+        workspace.tabs[0].active_session(cx).expect("a session tab")
+    });
+    session.update(cx, |session, cx| {
+        session.come_up_for_test(Arc::new(Shelf::of(3)), cx);
+    });
+    cx.run_until_parked();
+    assert!(
+        cx.debug_bounds("file-row:file-0000").is_some(),
+        "the panel did not notice that its session came up"
     );
 }

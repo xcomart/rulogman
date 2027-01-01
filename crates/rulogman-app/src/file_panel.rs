@@ -65,7 +65,7 @@ use gpui::{
     AnyElement, App, AsyncApp, ClickEvent, ClipboardItem, Context, Div, DragMoveEvent, ElementId,
     Entity, EntityId, EventEmitter, ExternalPaths, FocusHandle, Focusable, Modifiers, MouseButton,
     MouseDownEvent, MouseUpEvent, PathPromptOptions, Pixels, Point, ScrollHandle, SharedString,
-    Subscription, WeakEntity, Window, div, prelude::*, px, relative,
+    Subscription, UniformListScrollHandle, WeakEntity, Window, div, prelude::*, px, relative,
 };
 use rulogman_term::Charset;
 use unicode_width::UnicodeWidthStr;
@@ -723,7 +723,7 @@ struct SessionState {
     scrollbar: ScrollbarState,
     /// Vertical scroll of the list, kept per session so returning to a tab
     /// returns to the same place in its directory.
-    scroll: ScrollHandle,
+    scroll: UniformListScrollHandle,
 }
 
 impl SessionState {
@@ -748,9 +748,22 @@ impl SessionState {
             transfer: None,
             queue: VecDeque::new(),
             unseen: false,
-            scroll: ScrollHandle::new(),
+            scroll: UniformListScrollHandle::new(),
             scrollbar: ScrollbarState::new(),
         }
+    }
+
+    /// How many rows the listing draws ahead of its entries: one for `..`,
+    /// everywhere but at a root.
+    fn parent_rows(&self) -> usize {
+        let path = self.path.as_deref().unwrap_or_default();
+        usize::from(!is_root(path) && !path.is_empty())
+    }
+
+    /// The scroll position itself, which is what the overlay bar reads and
+    /// drives.
+    fn scroll_handle(&self) -> ScrollHandle {
+        self.scroll.0.borrow().base_handle.clone()
     }
 
     /// The selected entries, in display order.
@@ -934,6 +947,9 @@ pub struct FilePanel {
     typed: String,
     /// When the last of [`Self::typed`] was typed.
     typed_at: Option<std::time::Instant>,
+    /// Whether the active session had files to offer the last time it was
+    /// looked at; see [`FilePanel::sync`].
+    connected: bool,
     /// Watches the active session for directory and status changes.
     _observer: Option<Subscription>,
 }
@@ -955,6 +971,7 @@ impl FilePanel {
             origin: std::rc::Rc::default(),
             typed: String::new(),
             typed_at: None,
+            connected: false,
             _observer: None,
         }
     }
@@ -1054,6 +1071,11 @@ impl FilePanel {
         cx.notify();
     }
 
+    /// How wide the panel is at the interface size in use.
+    pub fn drawn_width(&self, cx: &App) -> Pixels {
+        rugpui::scaled(self.width, cx)
+    }
+
     /// The grab band for the panel's right edge, for the row that starts with
     /// the panel to lay over the seam beside it.
     ///
@@ -1073,7 +1095,7 @@ impl FilePanel {
     /// the width where it was.
     pub fn edge_handle(&self, cx: &App) -> AnyElement {
         ResizeHandle::new("file-panel-edge", gpui::Axis::Horizontal, DraggedPanelEdge)
-            .at(rugpui::scaled(self.width, cx))
+            .at(self.drawn_width(cx))
             .thickness(px(PANEL_HANDLE))
             .into_any_element()
     }
@@ -1138,7 +1160,15 @@ impl FilePanel {
             return;
         };
         let id = session.entity_id();
-        let Some(source) = session.read(cx).files(cx) else {
+        let source = session.read(cx).files(cx);
+        // The workspace reuses the panel's last drawing until the panel asks to
+        // be drawn again, and this is the one thing on it that changes with the
+        // session rather than with the panel.
+        if self.connected != source.is_some() {
+            self.connected = source.is_some();
+            cx.notify();
+        }
+        let Some(source) = source else {
             // Not connected (yet). The status change that connects the session
             // is itself a notification, so this is retried at the right moment.
             return;
@@ -1231,7 +1261,7 @@ impl FilePanel {
                 let moved = state.path.as_deref() != Some(path.as_str());
                 if moved {
                     state.reset_selection();
-                    state.scroll.set_offset(Default::default());
+                    state.scroll_handle().set_offset(Default::default());
                 }
                 state.path = Some(path);
                 state.entries = entries;
@@ -1298,9 +1328,13 @@ impl FilePanel {
     /// is pinned to that same edge and drawn after the listing — so a thumb any
     /// closer would be a thumb the grip took every press away from.
     fn scrollbar(state: &SessionState) -> Scrollbar {
-        Scrollbar::for_handle(LIST_SCROLLBAR, ScrollbarAxis::Vertical, &state.scroll)
-            .inset(PANEL_HANDLE + INSET)
-            .fade(state.scrollbar.fade())
+        Scrollbar::for_handle(
+            LIST_SCROLLBAR,
+            ScrollbarAxis::Vertical,
+            &state.scroll_handle(),
+        )
+        .inset(PANEL_HANDLE + INSET)
+        .fade(state.scrollbar.fade())
     }
 
     /// The state of the session the panel is showing, if it is showing one.
@@ -1321,7 +1355,7 @@ impl FilePanel {
         let Some(state) = self.active_state() else {
             return;
         };
-        let scrolled = scrolled(&state.scroll, ScrollbarAxis::Vertical);
+        let scrolled = scrolled(&state.scroll_handle(), ScrollbarAxis::Vertical);
         let Some(epoch) = state.scrollbar.moved(scrolled) else {
             return;
         };
@@ -1344,7 +1378,7 @@ impl FilePanel {
         };
 
         state.scrollbar.hold();
-        scroll_to(&state.scroll, ScrollbarAxis::Vertical, progress);
+        scroll_to(&state.scroll_handle(), ScrollbarAxis::Vertical, progress);
         cx.notify();
     }
 

@@ -13,7 +13,7 @@
 
 use std::time::{Duration, Instant};
 
-use gpui::KeyDownEvent;
+use gpui::{KeyDownEvent, ScrollStrategy};
 
 use super::*;
 
@@ -170,14 +170,9 @@ impl FilePanel {
             return;
         };
         state.cursor = Some(name);
-        // The `..` row, when there is one, is the list's first child.
-        let parent_row = state
-            .path
-            .as_deref()
-            .is_some_and(|path| !is_root(path) && !path.is_empty());
         state
             .scroll
-            .scroll_to_item(target + usize::from(parent_row));
+            .scroll_to_item(target + state.parent_rows(), ScrollStrategy::Nearest);
         cx.notify();
     }
 

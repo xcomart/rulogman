@@ -1,5 +1,8 @@
 use super::*;
 
+use crate::test_shelf::Shelf;
+use gpui::{Modifiers, VisualTestContext};
+
 /// A listing entry, for the ordering test.
 fn entry(name: &str, is_dir: bool) -> FileEntry {
     FileEntry {
@@ -744,4 +747,145 @@ fn a_panel_scaled_with_its_text_holds_about_as_much() {
         false,
         None
     ));
+}
+
+/// A panel in a window of its own, on a session that has come up over a shelf
+/// of `files` files and has listed it.
+fn shelf_panel(
+    files: usize,
+    cx: &mut gpui::TestAppContext,
+) -> (Entity<FilePanel>, &mut VisualTestContext) {
+    let (panel, cx) = cx.add_window_view(|_, cx| FilePanel::new(cx));
+    let session = cx.new(Session::dormant);
+    session.update(cx, |session, cx| {
+        session.come_up_for_test(Arc::new(Shelf::of(files)), cx);
+    });
+    panel.update_in(cx, |panel, window, cx| {
+        panel.set_session(Some(session), cx);
+        window.focus(&panel.focus_handle, cx);
+    });
+    cx.run_until_parked();
+    (panel, cx)
+}
+
+/// Whether the row of `name` is drawn, all of it inside the list's box.
+fn row_in_view(name: &str, cx: &mut VisualTestContext) -> bool {
+    let list = cx.debug_bounds("file-list").expect("the list is drawn");
+    // The selectors are made up at run time and the lookup wants them static.
+    let selector: &'static str = format!("file-row:{name}").leak();
+    cx.debug_bounds(selector)
+        .is_some_and(|row| row.top() >= list.top() && row.bottom() <= list.bottom())
+}
+
+/// A directory of thousands costs what fits in the panel: a row past its bottom
+/// edge is not built, and is once the list has been scrolled to it.
+#[gpui::test]
+fn only_the_rows_in_view_are_built(cx: &mut gpui::TestAppContext) {
+    let (panel, cx) = shelf_panel(2000, cx);
+    assert!(row_in_view("..", cx));
+    assert!(row_in_view("file-0000", cx));
+    assert!(cx.debug_bounds("file-row:file-1999").is_none());
+
+    panel.update(cx, |panel, cx| {
+        scroll_to(
+            &panel.showing().expect("listed").scroll_handle(),
+            ScrollbarAxis::Vertical,
+            1.,
+        );
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(row_in_view("file-1999", cx));
+    assert!(cx.debug_bounds("file-row:file-0000").is_none());
+}
+
+/// The keys bring the row they land on into view, whichever way they went and
+/// however far.
+#[gpui::test]
+fn the_keyboard_scrolls_to_the_row_it_selects(cx: &mut gpui::TestAppContext) {
+    let (panel, cx) = shelf_panel(300, cx);
+    let selected = |cx: &mut VisualTestContext| {
+        panel.read_with(cx, |panel, _| {
+            let state = panel.showing().expect("listed");
+            let names: Vec<_> = state.selection().map(|entry| entry.name.clone()).collect();
+            assert_eq!(names.len(), 1);
+            names[0].clone()
+        })
+    };
+    for keys in [
+        "down", "end", "up", "pageup", "pageup", "home", "down", "pagedown",
+    ] {
+        cx.simulate_keystrokes(keys);
+        cx.run_until_parked();
+        let name = selected(cx);
+        assert!(row_in_view(&name, cx), "{name} is out of view after {keys}");
+    }
+    cx.simulate_keystrokes("end");
+    assert_eq!(selected(cx), "file-0299");
+}
+
+/// Rows are clicked where they are drawn after the list has scrolled, and the
+/// empty space below a short list still opens the menu of the directory — in a
+/// directory with nothing in it at all, too.
+#[gpui::test]
+fn presses_reach_the_rows_and_the_space_below_them(cx: &mut gpui::TestAppContext) {
+    let (panel, cx) = shelf_panel(300, cx);
+    cx.simulate_keystrokes("down end");
+    cx.run_until_parked();
+    let row = cx.debug_bounds("file-row:file-0297").expect("drawn");
+    cx.simulate_click(row.center(), Modifiers::none());
+    panel.read_with(cx, |panel, _| {
+        let state = panel.showing().expect("listed");
+        assert!(state.selected.contains("file-0297") && state.selected.len() == 1);
+    });
+
+    for files in [3, 0] {
+        let session = cx.new(Session::dormant);
+        session.update(cx, |session, cx| {
+            session.come_up_for_test(Arc::new(Shelf::of(files)), cx);
+        });
+        panel.update(cx, |panel, cx| panel.set_session(Some(session), cx));
+        cx.run_until_parked();
+        // A root has no `..` row, so without files it has no row at all.
+        panel.update(cx, |panel, cx| panel.open_path("/".to_owned(), cx));
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("file-row:..").is_none());
+        let list = cx.debug_bounds("file-list").expect("the list is drawn");
+        let below = gpui::point(list.center().x, list.bottom() - px(8.));
+        cx.simulate_mouse_down(below, MouseButton::Right, Modifiers::none());
+        panel.update(cx, |panel, cx| {
+            assert!(
+                matches!(
+                    panel.context,
+                    Some(PanelMenu {
+                        kind: MenuKind::Listing { on_rows: false },
+                        ..
+                    })
+                ),
+                "no menu over the empty space of {files} files"
+            );
+            panel.close_context(cx);
+        });
+        cx.run_until_parked();
+    }
+}
+
+/// Coming back to a session finds its list where it was left.
+#[gpui::test]
+fn each_session_keeps_its_place_in_its_list(cx: &mut gpui::TestAppContext) {
+    let (panel, cx) = shelf_panel(300, cx);
+    cx.simulate_keystrokes("down end");
+    cx.run_until_parked();
+    let first = panel.read_with(cx, |panel, _| panel.session.clone());
+    let second = cx.new(Session::dormant);
+    second.update(cx, |session, cx| {
+        session.come_up_for_test(Arc::new(Shelf::of(200)), cx);
+    });
+    panel.update(cx, |panel, cx| panel.set_session(Some(second), cx));
+    cx.run_until_parked();
+    assert!(row_in_view("file-0000", cx), "a new list starts at its top");
+
+    panel.update(cx, |panel, cx| panel.set_session(first, cx));
+    cx.run_until_parked();
+    assert!(row_in_view("file-0299", cx), "the place was lost");
 }

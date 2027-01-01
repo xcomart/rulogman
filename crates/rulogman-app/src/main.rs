@@ -45,6 +45,8 @@ mod tail_view;
 // Finding text in a grid's scrollback, for the terminal's search bar.
 mod terminal_search;
 mod terminal_view;
+#[cfg(test)]
+mod test_shelf;
 mod theme_store;
 mod update;
 mod verifier;
