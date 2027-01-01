@@ -65,14 +65,14 @@ members = ["crates/*"]
 # way to supply the width function, or the distributions' wcwidth catching up to
 # the Unicode 16 widths.
 [patch.crates-io]
-gpui = { git = "https://github.com/xcomart/rugpui", rev = "7778decd83b971c6197e891b3044d7415a0c037c" }
-gpui_platform_linux = { git = "https://github.com/xcomart/rugpui", rev = "7778decd83b971c6197e891b3044d7415a0c037c" }
-gpui_platform_macos = { git = "https://github.com/xcomart/rugpui", rev = "7778decd83b971c6197e891b3044d7415a0c037c" }
-gpui_platform_windows = { git = "https://github.com/xcomart/rugpui", rev = "7778decd83b971c6197e891b3044d7415a0c037c" }
-unicode-width = { git = "https://github.com/xcomart/rugpui", rev = "7778decd83b971c6197e891b3044d7415a0c037c" }
+gpui = { git = "https://github.com/xcomart/rugpui", rev = "b44a4b0dbe74cd269f82225218a6f9c626e22b1a" }
+gpui_platform_linux = { git = "https://github.com/xcomart/rugpui", rev = "b44a4b0dbe74cd269f82225218a6f9c626e22b1a" }
+gpui_platform_macos = { git = "https://github.com/xcomart/rugpui", rev = "b44a4b0dbe74cd269f82225218a6f9c626e22b1a" }
+gpui_platform_windows = { git = "https://github.com/xcomart/rugpui", rev = "b44a4b0dbe74cd269f82225218a6f9c626e22b1a" }
+unicode-width = { git = "https://github.com/xcomart/rugpui", rev = "b44a4b0dbe74cd269f82225218a6f9c626e22b1a" }
 
 [workspace.package]
-version = "0.6.10"
+version = "0.6.11"
 edition = "2024"
 license = "MIT"
 authors = ["rulogman contributors"]
@@ -233,11 +233,11 @@ gpui_platform = { version = "=0.3.0", features = [
 # All three are built on the gpui the patch table at the top of this file points
 # at, and all three are taken at that same revision; see the comment there for
 # why that has to hold.
-rugpui = { git = "https://github.com/xcomart/rugpui", rev = "7778decd83b971c6197e891b3044d7415a0c037c" }
-rugpui-editor = { git = "https://github.com/xcomart/rugpui", rev = "7778decd83b971c6197e891b3044d7415a0c037c", features = [
+rugpui = { git = "https://github.com/xcomart/rugpui", rev = "b44a4b0dbe74cd269f82225218a6f9c626e22b1a" }
+rugpui-editor = { git = "https://github.com/xcomart/rugpui", rev = "b44a4b0dbe74cd269f82225218a6f9c626e22b1a", features = [
     "custom-syntax",
 ] }
-rugpui-shell = { git = "https://github.com/xcomart/rugpui", rev = "7778decd83b971c6197e891b3044d7415a0c037c" }
+rugpui-shell = { git = "https://github.com/xcomart/rugpui", rev = "b44a4b0dbe74cd269f82225218a6f9c626e22b1a" }
 
 # --- internal crates ---
 rulogman-core = { path = "crates/rulogman-core" }
