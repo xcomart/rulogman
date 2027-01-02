@@ -1169,3 +1169,76 @@ fn the_backdrop_and_cancel_ask_before_edits_are_lost(cx: &mut gpui::TestAppConte
         })
         .unwrap();
 }
+
+/// Turns the wheel over `position` and lets whatever it set in motion finish.
+fn turn_wheel(
+    cx: &mut gpui::VisualTestContext,
+    position: gpui::Point<Pixels>,
+    delta: gpui::ScrollDelta,
+) {
+    cx.simulate_mouse_move(position, None, gpui::Modifiers::none());
+    cx.simulate_event(gpui::ScrollEvent {
+        position,
+        delta,
+        ..Default::default()
+    });
+    for _ in 0..3 {
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(200));
+        cx.update(|window, cx| window.simulate_next_frame(cx));
+        cx.run_until_parked();
+    }
+}
+
+/// The saved profiles sit in a scrolling list inside a scrolling form, and a
+/// wheel turned over the list belongs to the list alone.
+#[gpui::test]
+fn the_wheel_scrolls_the_profile_list_and_not_the_form(cx: &mut gpui::TestAppContext) {
+    cx.update(rugpui::init);
+    let window = cx.add_window(|_, cx| {
+        let mut dialog = ConnectionDialog::new(cx);
+        for index in 0..40 {
+            dialog.store.upsert(SessionProfile::new(
+                format!("host-{index}"),
+                "example.com",
+                22,
+                "alice",
+                AuthMethod::Agent,
+            ));
+        }
+        dialog.open = true;
+        dialog
+    });
+    let mut cx = gpui::VisualTestContext::from_window(window.into(), cx);
+    // Short enough that the form has somewhere to go as well.
+    cx.simulate_resize(gpui::size(px(900.), px(420.)));
+    cx.run_until_parked();
+    let (list, body) = window
+        .update(&mut cx, |dialog, _, _| {
+            (dialog.list_scroll.clone(), dialog.body_scroll.clone())
+        })
+        .unwrap();
+    assert!(list.max_offset().y > px(100.), "the list has to overflow");
+    assert!(body.max_offset().y > px(0.), "the form has to overflow");
+    let over_list = list.bounds().origin + gpui::point(px(40.), px(40.));
+
+    for delta in [
+        gpui::ScrollDelta::Lines(gpui::point(0., -3.)),
+        gpui::ScrollDelta::Pixels(gpui::point(px(0.), px(-30.))),
+    ] {
+        let before = list.offset().y;
+        turn_wheel(&mut cx, over_list, delta);
+        assert!(list.offset().y < before, "{delta:?} left the list in place");
+        assert_eq!(body.offset().y, px(0.), "{delta:?} moved the form");
+    }
+
+    // Run out at the end, the list still keeps the wheel to itself.
+    for delta in [
+        gpui::ScrollDelta::Lines(gpui::point(0., -500.)),
+        gpui::ScrollDelta::Lines(gpui::point(0., -3.)),
+    ] {
+        turn_wheel(&mut cx, over_list, delta);
+        assert_eq!(list.offset().y, -list.max_offset().y);
+        assert_eq!(body.offset().y, px(0.), "{delta:?} moved the form");
+    }
+}
