@@ -2572,7 +2572,7 @@ dependencies = [
 [[package]]
 name = "gpui"
 version = "0.3.0"
-source = "git+https://github.com/xcomart/rugpui?rev=41177fce7505b7d3be706f5040db67cff6e28f46#41177fce7505b7d3be706f5040db67cff6e28f46"
+source = "git+https://github.com/xcomart/rugpui?rev=ee4077e46abfaa2c06500f10b7f413107c516724#ee4077e46abfaa2c06500f10b7f413107c516724"
 dependencies = [
  "accesskit",
  "anyhow",
@@ -2774,7 +2774,7 @@ dependencies = [
 [[package]]
 name = "gpui_platform_linux"
 version = "0.3.0"
-source = "git+https://github.com/xcomart/rugpui?rev=41177fce7505b7d3be706f5040db67cff6e28f46#41177fce7505b7d3be706f5040db67cff6e28f46"
+source = "git+https://github.com/xcomart/rugpui?rev=ee4077e46abfaa2c06500f10b7f413107c516724#ee4077e46abfaa2c06500f10b7f413107c516724"
 dependencies = [
  "accesskit",
  "accesskit_unix",
@@ -2817,7 +2817,7 @@ dependencies = [
 [[package]]
 name = "gpui_platform_macos"
 version = "0.3.0"
-source = "git+https://github.com/xcomart/rugpui?rev=41177fce7505b7d3be706f5040db67cff6e28f46#41177fce7505b7d3be706f5040db67cff6e28f46"
+source = "git+https://github.com/xcomart/rugpui?rev=ee4077e46abfaa2c06500f10b7f413107c516724#ee4077e46abfaa2c06500f10b7f413107c516724"
 dependencies = [
  "accesskit",
  "accesskit_macos",
@@ -2887,7 +2887,7 @@ dependencies = [
 [[package]]
 name = "gpui_platform_windows"
 version = "0.3.0"
-source = "git+https://github.com/xcomart/rugpui?rev=41177fce7505b7d3be706f5040db67cff6e28f46#41177fce7505b7d3be706f5040db67cff6e28f46"
+source = "git+https://github.com/xcomart/rugpui?rev=ee4077e46abfaa2c06500f10b7f413107c516724#ee4077e46abfaa2c06500f10b7f413107c516724"
 dependencies = [
  "accesskit",
  "accesskit_windows",
@@ -5777,8 +5777,8 @@ dependencies = [
 
 [[package]]
 name = "rugpui"
-version = "0.1.21"
-source = "git+https://github.com/xcomart/rugpui?rev=41177fce7505b7d3be706f5040db67cff6e28f46#41177fce7505b7d3be706f5040db67cff6e28f46"
+version = "0.1.22"
+source = "git+https://github.com/xcomart/rugpui?rev=ee4077e46abfaa2c06500f10b7f413107c516724#ee4077e46abfaa2c06500f10b7f413107c516724"
 dependencies = [
  "anyhow",
  "gpui",
@@ -5791,8 +5791,8 @@ dependencies = [
 
 [[package]]
 name = "rugpui-editor"
-version = "0.1.21"
-source = "git+https://github.com/xcomart/rugpui?rev=41177fce7505b7d3be706f5040db67cff6e28f46#41177fce7505b7d3be706f5040db67cff6e28f46"
+version = "0.1.22"
+source = "git+https://github.com/xcomart/rugpui?rev=ee4077e46abfaa2c06500f10b7f413107c516724#ee4077e46abfaa2c06500f10b7f413107c516724"
 dependencies = [
  "anyhow",
  "gpui",
@@ -5807,8 +5807,8 @@ dependencies = [
 
 [[package]]
 name = "rugpui-shell"
-version = "0.1.21"
-source = "git+https://github.com/xcomart/rugpui?rev=41177fce7505b7d3be706f5040db67cff6e28f46#41177fce7505b7d3be706f5040db67cff6e28f46"
+version = "0.1.22"
+source = "git+https://github.com/xcomart/rugpui?rev=ee4077e46abfaa2c06500f10b7f413107c516724#ee4077e46abfaa2c06500f10b7f413107c516724"
 dependencies = [
  "anyhow",
  "futures",
@@ -5826,7 +5826,7 @@ dependencies = [
 
 [[package]]
 name = "rulogman-app"
-version = "0.6.11"
+version = "0.6.12"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -5861,7 +5861,7 @@ dependencies = [
 
 [[package]]
 name = "rulogman-core"
-version = "0.6.11"
+version = "0.6.12"
 dependencies = [
  "anyhow",
  "directories",
@@ -5877,7 +5877,7 @@ dependencies = [
 
 [[package]]
 name = "rulogman-pty"
-version = "0.6.11"
+version = "0.6.12"
 dependencies = [
  "alacritty_terminal",
  "futures",
@@ -5892,7 +5892,7 @@ dependencies = [
 
 [[package]]
 name = "rulogman-ssh"
-version = "0.6.11"
+version = "0.6.12"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -5911,7 +5911,7 @@ dependencies = [
 
 [[package]]
 name = "rulogman-stream"
-version = "0.6.11"
+version = "0.6.12"
 dependencies = [
  "event-listener",
  "futures",
@@ -5920,7 +5920,7 @@ dependencies = [
 
 [[package]]
 name = "rulogman-term"
-version = "0.6.11"
+version = "0.6.12"
 dependencies = [
  "alacritty_terminal",
  "anyhow",
@@ -7423,7 +7423,7 @@ checksum = "b1d386ff53b415b7fe27b50bb44679e2cc4660272694b7b6f3326d8480823a94"
 [[package]]
 name = "unicode-width"
 version = "0.2.2"
-source = "git+https://github.com/xcomart/rugpui?rev=41177fce7505b7d3be706f5040db67cff6e28f46#41177fce7505b7d3be706f5040db67cff6e28f46"
+source = "git+https://github.com/xcomart/rugpui?rev=ee4077e46abfaa2c06500f10b7f413107c516724#ee4077e46abfaa2c06500f10b7f413107c516724"
 
 [[package]]
 name = "universal-hash"
