@@ -747,30 +747,30 @@ impl ConnectionDialog {
                     .flex()
                     .flex_col()
                     .flex_none()
+                    // A wheel turned over the list stops here whenever the
+                    // list has anywhere to go: gpui otherwise scrolls every
+                    // container under the pointer, and the body would drift
+                    // along with every turn aimed at the list. On this box and
+                    // not on the list itself, whose own handlers run before
+                    // gpui scrolls it: stopping the event there would leave
+                    // the list where it was. A list that fits lets the wheel
+                    // through — there is nothing here for it to mean.
+                    .on_scroll(cx.listener(|dialog, _, _window, cx| {
+                        if dialog.list_scroll.max_offset().y > px(0.) {
+                            cx.stop_propagation();
+                        }
+                    }))
                     .child(
                         div()
                             .id("connection-profile-list")
                             .track_scroll(&self.list_scroll)
-                            // A wheel turned over the list stops here whenever
-                            // the list has anywhere to go: gpui otherwise
-                            // scrolls every container under the pointer, and
-                            // the body would drift along with every turn aimed
-                            // at the list. gpui's own scroll handler runs
-                            // before this one, so the list has already moved
-                            // by the time the event is stopped. A list that
-                            // fits lets the wheel through — there is nothing
-                            // here for it to mean.
-                            .on_scroll(cx.listener(|dialog, _, _window, cx| {
-                                if dialog.list_scroll.max_offset().y > px(0.) {
-                                    cx.stop_propagation();
-                                }
-                            }))
                             .flex()
                             .flex_col()
                             .gap(px(2.))
                             .p(px(4.))
                             .max_h(rugpui::scaled(LIST_MAX_HEIGHT, cx))
                             .overflow_y_scroll()
+                            .smooth_scroll(&self.list_scroll)
                             .restrict_scroll_to_axis()
                             .rounded_md()
                             .border_1()
